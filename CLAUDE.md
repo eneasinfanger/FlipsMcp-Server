@@ -1,0 +1,17 @@
+# FlipsMcp
+
+A Java plugin that runs an MCP server (tools only) so an AI client can edit the world. It registers `POST /mcp` on the shared server of FlipsHttp (`depend: [FlipsHttp]`) and speaks plain JSON-RPC over request/response. FlipsHttp cannot stream, so there is no SSE, no batching and no sessions: `McpProtocol` rejects batches and `GET /mcp` answers `405`.
+
+## Structure
+
+- Everything is in `internal`. `McpProtocol`, `Authenticator`, `Args`, `Box`, `UndoHistory` and `McpConfig` are free of the world, so they are tested without a server.
+- `BlockTools` holds the world tools. They validate on the HTTP thread, then do all Bukkit access in one `MainThread.call`. A tool signals a bad call with `IllegalArgumentException`, which reaches the client as a tool error. Any other exception is logged and hidden.
+- To add a tool, add an `McpTool` (name, description, JSON schema, handler) to a tools class and pass it to `McpProtocol` in `McpService`.
+
+- `FaweTools` holds the tools backed by FastAsyncWorldEdit (`FAWE` is `softdepend`ed and `provided`). It is only instantiated by `McpService` if the plugin is enabled, so no other class may reference `com.sk89q` types. Both tool classes implement `ToolProvider` and share one `UndoHistory`, whose entries revert themselves.
+
+## Gotchas
+
+- Authentication is ours, FlipsHttp has none. `McpService.startup` generates a token into `config.yml` when it is blank, and requests need `Authorization: Bearer <token>`. A request with a foreign `Origin` header is refused.
+- Edits are limited by `max-blocks-per-call` and run in a single tick. `undo` keeps the last `undo-history` edits in memory only.
+- Handlers run on virtual threads, never call Bukkit directly from them.

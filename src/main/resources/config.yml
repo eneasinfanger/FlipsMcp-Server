@@ -1,0 +1,14 @@
+# Bearer token clients must send as "Authorization: Bearer <token>". Leave empty to generate one on the next start.
+token: ''
+
+# Origins allowed in the Origin header. Requests without an Origin header (non-browser clients) are always allowed.
+allowed-origins: []
+
+# Maximum number of blocks a single tool call may change.
+max-blocks-per-call: 20000
+# Maximum number of blocks a single FastAsyncWorldEdit tool call may change. Only used if FAWE is installed.
+fawe-max-blocks: 2000000
+# Number of edits that can be undone.
+undo-history: 20
+# Seconds a tool call waits for the main server thread.
+main-thread-timeout-seconds: 20
