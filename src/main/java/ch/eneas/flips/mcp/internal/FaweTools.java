@@ -220,6 +220,7 @@ final class FaweTools implements ToolProvider {
         try {
             ParserContext context = new ParserContext();
             context.setWorld(world);
+            context.setActor(BukkitAdapter.adapt(Bukkit.getConsoleSender()));
             context.setExtent(session);
             context.setRestricted(true);
             int changed = edit.run(session, context);
