@@ -10,6 +10,9 @@ A Java plugin that runs an MCP server (tools only) so an AI client can edit the 
 
 - `FaweTools` holds the tools backed by FastAsyncWorldEdit (`FAWE` is `softdepend`ed and `provided`). It is only instantiated by `McpService` if the plugin is enabled, so no other class may reference `com.sk89q` types. Both tool classes implement `ToolProvider` and share one `UndoHistory`, whose entries revert themselves.
 
+- `WorldTools` creates, loads, unloads and deletes worlds and teleports players. Bukkit does not load worlds with a plugin generator by itself, so every world made through `create_world` is stored in `worlds.json` (`WorldRegistry`) and created again in `McpService.startup`. Only registered worlds can be unloaded or deleted.
+- A `parametric` world is described by a `TerrainSpec` (JSON from the client, stored as is). `ParametricGenerator`, `ParametricBiomes` and `FeaturePopulator` share one `Terrain` (the noise, cached per world seed). Chunks are generated on several threads, so nothing in them may be mutable.
+
 ## Gotchas
 
 - Authentication is ours, FlipsHttp has none. `McpService.startup` generates a token into `config.yml` when it is blank, and requests need `Authorization: Bearer <token>`. A request with a foreign `Origin` header is refused.

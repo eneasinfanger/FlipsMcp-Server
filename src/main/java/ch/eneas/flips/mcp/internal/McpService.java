@@ -48,7 +48,11 @@ public class McpService implements Service {
 
         MainThread mainThread = new MainThread(plugin, config.mainThreadTimeout());
         UndoHistory history = new UndoHistory(config.undoHistory());
+        WorldTools worldTools = new WorldTools(mainThread,
+            new WorldRegistry(plugin.getDataFolder().toPath().resolve("worlds.json")));
+        worldTools.loadWorlds(logger);
         List<McpTool> tools = new ArrayList<>(new BlockTools(mainThread, config, history).tools());
+        tools.addAll(worldTools.tools());
         if (Bukkit.getPluginManager().isPluginEnabled(FAWE)) {
             ToolProvider fawe = new FaweTools(mainThread, config, history);
             tools.addAll(fawe.tools());

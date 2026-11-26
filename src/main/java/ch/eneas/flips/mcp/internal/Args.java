@@ -32,6 +32,35 @@ record Args(JsonObject json) {
         return (int) d;
     }
 
+    boolean has(String name) {
+        JsonElement e = json.get(name);
+        return e != null && !e.isJsonNull();
+    }
+
+    String string(String name, String fallback) {
+        return has(name) ? string(name) : fallback;
+    }
+
+    long longValue(String name) {
+        JsonElement e = json.get(name);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) {
+            throw new IllegalArgumentException("'" + name + "' must be an integer");
+        }
+        double d = e.getAsDouble();
+        if (d != Math.rint(d)) {
+            throw new IllegalArgumentException("'" + name + "' must be an integer");
+        }
+        return e.getAsLong();
+    }
+
+    JsonObject object(String name) {
+        JsonElement e = json.get(name);
+        if (e == null || !e.isJsonObject()) {
+            throw new IllegalArgumentException("'" + name + "' must be an object");
+        }
+        return e.getAsJsonObject();
+    }
+
     int integer(String name, int fallback) {
         JsonElement e = json.get(name);
         return e == null || e.isJsonNull() ? fallback : integer(name);
