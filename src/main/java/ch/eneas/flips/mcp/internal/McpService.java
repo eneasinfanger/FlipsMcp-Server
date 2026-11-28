@@ -54,6 +54,7 @@ public class McpService implements Service {
         List<McpTool> tools = new ArrayList<>(new BlockTools(mainThread, config, history).tools());
         tools.addAll(worldTools.tools());
         tools.addAll(new InspectTools(mainThread).tools());
+        tools.addAll(new HistoryTools(history, config.undoHistory()).tools());
         if (Bukkit.getPluginManager().isPluginEnabled(FAWE)) {
             tools.addAll(FaweBundle.tools(mainThread, config, history));
             logger.info("FastAsyncWorldEdit found, its tools are available");
