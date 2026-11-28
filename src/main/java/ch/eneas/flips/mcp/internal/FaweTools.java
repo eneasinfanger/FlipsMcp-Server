@@ -2,25 +2,18 @@ package ch.eneas.flips.mcp.internal;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.WorldEdit;
-import com.sk89q.worldedit.WorldEditException;
-import com.sk89q.worldedit.bukkit.BukkitAdapter;
-import com.sk89q.worldedit.extension.input.ParserContext;
 import com.sk89q.worldedit.extent.clipboard.Clipboard;
 import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormat;
 import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormats;
 import com.sk89q.worldedit.extent.clipboard.io.ClipboardReader;
-import com.sk89q.worldedit.function.mask.Mask;
 import com.sk89q.worldedit.function.operation.Operations;
 import com.sk89q.worldedit.function.pattern.Pattern;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.math.transform.AffineTransform;
-import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.world.World;
-import org.bukkit.Bukkit;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,14 +32,12 @@ final class FaweTools implements ToolProvider {
     private static final String MASK_DESCRIPTION =
         "A WorldEdit mask like 'stone', 'stone,dirt' or '!air'";
 
-    private final MainThread mainThread;
-    private final UndoHistory history;
+    private final FaweEdits edits;
     private final int maxBlocks;
 
-    FaweTools(MainThread mainThread, McpConfig config, UndoHistory history) {
-        this.mainThread = mainThread;
-        this.history = history;
-        maxBlocks = config.faweMaxBlocks();
+    FaweTools(FaweEdits edits) {
+        this.edits = edits;
+        maxBlocks = edits.maxBlocks();
     }
 
     @Override
@@ -104,27 +95,28 @@ final class FaweTools implements ToolProvider {
     }
 
     private String fillPattern(Args args) {
-        World world = world(args.string("world"));
-        Box box = box(args);
+        World world = edits.world(args.string("world"));
+        Box box = FaweEdits.box(args);
         String pattern = args.string("pattern");
-        checkVolume(box.volume());
-        Region region = region(world, box);
-        return edit(world, "Filled", (session, context) -> session.setBlocks(region, pattern(pattern, context)));
+        edits.checkVolume(box.volume());
+        Region region = FaweEdits.region(world, box);
+        return edits.edit(world, "Filled", (session, context) ->
+            session.setBlocks(region, FaweEdits.pattern(pattern, context)));
     }
 
     private String replaceBlocks(Args args) {
-        World world = world(args.string("world"));
-        Box box = box(args);
+        World world = edits.world(args.string("world"));
+        Box box = FaweEdits.box(args);
         String mask = args.string("mask");
         String pattern = args.string("pattern");
-        checkVolume(box.volume());
-        Region region = region(world, box);
-        return edit(world, "Replaced", (session, context) ->
-            session.replaceBlocks(region, mask(mask, context), pattern(pattern, context)));
+        edits.checkVolume(box.volume());
+        Region region = FaweEdits.region(world, box);
+        return edits.edit(world, "Replaced", (session, context) ->
+            session.replaceBlocks(region, FaweEdits.mask(mask, context), FaweEdits.pattern(pattern, context)));
     }
 
     private String makeShape(Args args) {
-        World world = world(args.string("world"));
+        World world = edits.world(args.string("world"));
         String shape = args.string("shape");
         BlockVector3 center = BlockVector3.at(args.integer("x"), args.integer("y"), args.integer("z"));
         int radius = args.integer("radius");
@@ -137,14 +129,14 @@ final class FaweTools implements ToolProvider {
         }
         boolean filled = !args.bool("hollow", false);
         String pattern = args.string("pattern");
-        checkVolume(switch (shape) {
+        edits.checkVolume(switch (shape) {
             case "sphere" -> Math.round(4.0 / 3.0 * Math.PI * Math.pow(radius, 3));
             case "cylinder" -> Math.round(Math.PI * radius * radius * height);
             case "pyramid" -> Math.round(4.0 / 3.0 * Math.pow(radius, 3));
             default -> throw new IllegalArgumentException("Unknown shape '" + shape + "'");
         });
-        return edit(world, "Built", (session, context) -> {
-            Pattern p = pattern(pattern, context);
+        return edits.edit(world, "Built", (session, context) -> {
+            Pattern p = FaweEdits.pattern(pattern, context);
             return switch (shape) {
                 case "sphere" -> session.makeSphere(center, p, radius, filled);
                 case "cylinder" -> session.makeCylinder(center, p, radius, height, filled);
@@ -172,7 +164,7 @@ final class FaweTools implements ToolProvider {
     }
 
     private String pasteSchematic(Args args) {
-        World world = world(args.string("world"));
+        World world = edits.world(args.string("world"));
         BlockVector3 position = BlockVector3.at(args.integer("x"), args.integer("y"), args.integer("z"));
         int rotation = args.integer("rotation", 0);
         if (rotation % 90 != 0) {
@@ -181,8 +173,8 @@ final class FaweTools implements ToolProvider {
         boolean ignoreAir = args.bool("ignore_air", false);
         Clipboard clipboard = load(args.string("name"));
         long volume = clipboard.getRegion().getVolume();
-        checkVolume(volume);
-        return edit(world, "Pasted", (session, context) -> {
+        edits.checkVolume(volume);
+        return edits.edit(world, "Pasted", (session, context) -> {
             ClipboardHolder holder = new ClipboardHolder(clipboard);
             holder.setTransform(new AffineTransform().rotateY(-rotation));
             Operations.complete(holder.createPaste(session).to(position).ignoreAirBlocks(ignoreAir).build());
@@ -211,75 +203,7 @@ final class FaweTools implements ToolProvider {
         }
     }
 
-    private String edit(World world, String verb, Edit edit) {
-        EditSession session = WorldEdit.getInstance().newEditSessionBuilder()
-            .world(world)
-            .maxBlocks(maxBlocks)
-            .changeSet(false, null)
-            .build();
-        try {
-            ParserContext context = new ParserContext();
-            context.setWorld(world);
-            context.setActor(BukkitAdapter.adapt(Bukkit.getConsoleSender()));
-            context.setExtent(session);
-            context.setRestricted(true);
-            int changed = edit.run(session, context);
-            return verb + " " + changed + " blocks in " + world.getName() + ". Use undo to revert.";
-        } catch (WorldEditException e) {
-            throw new IllegalArgumentException(e.getMessage() == null ? "WorldEdit refused the operation" : e.getMessage());
-        } finally {
-            session.close();
-            history.push(() -> revert(world, session));
-        }
-    }
-
-    private static String revert(World world, EditSession original) {
-        try (EditSession session = WorldEdit.getInstance().newEditSession(world)) {
-            original.undo(session);
-        }
-        return "Reverted the last FAWE edit in " + world.getName();
-    }
-
-    private World world(String name) {
-        return mainThread.call(() -> {
-            org.bukkit.World world = Bukkit.getWorld(name);
-            if (world == null) {
-                throw new IllegalArgumentException("Unknown world '" + name + "', use list_worlds");
-            }
-            return BukkitAdapter.adapt(world);
-        });
-    }
-
-    private void checkVolume(long volume) {
-        if (volume > maxBlocks) {
-            throw new IllegalArgumentException("The edit has about " + volume + " blocks, the maximum is " + maxBlocks);
-        }
-    }
-
-    private static Box box(Args args) {
-        return Box.of(args.integer("x1"), args.integer("y1"), args.integer("z1"),
-            args.integer("x2"), args.integer("y2"), args.integer("z2"));
-    }
-
-    private static Region region(World world, Box box) {
-        return new CuboidRegion(world, BlockVector3.at(box.minX(), box.minY(), box.minZ()),
-            BlockVector3.at(box.maxX(), box.maxY(), box.maxZ()));
-    }
-
-    private static Pattern pattern(String input, ParserContext context) {
-        return WorldEdit.getInstance().getPatternFactory().parseFromInput(input, context);
-    }
-
-    private static Mask mask(String input, ParserContext context) {
-        return WorldEdit.getInstance().getMaskFactory().parseFromInput(input, context);
-    }
-
     private static JsonObject schema(String json) {
         return JsonParser.parseString(json).getAsJsonObject();
-    }
-
-    @FunctionalInterface
-    private interface Edit {
-        int run(EditSession session, ParserContext context);
     }
 }

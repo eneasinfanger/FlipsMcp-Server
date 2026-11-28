@@ -1,0 +1,155 @@
+package ch.eneas.flips.mcp.internal;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sk89q.worldedit.function.mask.Mask;
+import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.math.convolution.GaussianKernel;
+import com.sk89q.worldedit.math.convolution.HeightMap;
+import com.sk89q.worldedit.math.convolution.HeightMapFilter;
+import com.sk89q.worldedit.regions.CuboidRegion;
+import com.sk89q.worldedit.regions.Region;
+import com.sk89q.worldedit.world.World;
+
+import java.util.List;
+
+/**
+ * Terrain tools backed by FastAsyncWorldEdit. Only load this class if the plugin is installed.
+ */
+final class TerrainTools implements ToolProvider {
+    private static final long MAX_COLUMNS = 250_000;
+    private static final String MASK_DESCRIPTION = "Optional. Only blocks matching this mask count as terrain, "
+        + "for example 'grass_block,dirt,stone,snow_block' so trees are ignored";
+    private static final String AREA = """
+        "world":{"type":"string"},
+        "x1":{"type":"integer"},"z1":{"type":"integer"},"x2":{"type":"integer"},"z2":{"type":"integer"},
+        "y1":{"type":"integer","description":"Lowest y that counts, default the bottom of the world"},
+        "y2":{"type":"integer","description":"Highest y that counts, default the top of the world"}""";
+
+    private final FaweEdits edits;
+
+    TerrainTools(FaweEdits edits) {
+        this.edits = edits;
+    }
+
+    @Override
+    public List<McpTool> tools() {
+        return List.of(
+            new McpTool("smooth_terrain", "Smooths the surface of an area with a Gaussian filter, raising valleys and "
+                + "lowering bumps. Without a mask, trees and other solid blocks count as terrain. At most "
+                + MAX_COLUMNS + " columns. Can be undone with undo.",
+                schema("""
+                    {"type":"object","properties":{%s,
+                      "iterations":{"type":"integer","minimum":1,"maximum":30,"description":"Default 1"},
+                      "mask":{"type":"string","description":"%s"}
+                    },"required":["world","x1","z1","x2","z2"]}""".formatted(AREA, MASK_DESCRIPTION)), this::smooth),
+            new McpTool("naturalize_terrain", "Turns the top 3 layers of the surface into grass, dirt and dirt and "
+                + "everything below into stone, like natural terrain. At most " + MAX_COLUMNS
+                + " columns. Can be undone with undo.",
+                schema("""
+                    {"type":"object","properties":{%s},"required":["world","x1","z1","x2","z2"]}""".formatted(AREA)),
+                this::naturalize),
+            new McpTool("overlay_terrain", "Places a pattern on top of the surface block of every column of an area. "
+                + "At most " + MAX_COLUMNS + " columns. Can be undone with undo.",
+                schema("""
+                    {"type":"object","properties":{%s,
+                      "pattern":{"type":"string","description":"A WorldEdit pattern like 'snow_block' or '70%%grass_block,30%%moss_block'"}
+                    },"required":["world","x1","z1","x2","z2","pattern"]}""".formatted(AREA)), this::overlay),
+            new McpTool("feather_terrain", "Blends the terrain around a flat platform into the platform's edge height, "
+                + "replacing a hand-built slope. The rectangle (x1, z1, x2, z2) is the platform and stays as it is. "
+                + "Around it, within 'width' blocks, the ground changes smoothly from the platform's height to "
+                + "the natural height. The platform's height is 'edge_y', or by default the most common height along "
+                + "the platform's border, so a few buildings on the edge do not matter. Terrain is raised with its "
+                + "own blocks and water is not raised. At most "
+                + MAX_COLUMNS + " columns including the ring. Can be undone with undo.",
+                schema("""
+                    {"type":"object","properties":{%s,
+                      "width":{"type":"integer","minimum":1,"maximum":64,"description":"Size of the slope ring in blocks"},
+                      "edge_y":{"type":"integer","description":"Height of the platform's top block, default the most common height along its border"},
+                      "mask":{"type":"string","description":"%s"}
+                    },"required":["world","x1","z1","x2","z2","width"]}""".formatted(AREA, MASK_DESCRIPTION)),
+                this::feather)
+        );
+    }
+
+    private String smooth(Args args) {
+        World world = edits.world(args.string("world"));
+        int iterations = args.integer("iterations", 1);
+        if (iterations < 1 || iterations > 30) {
+            throw new IllegalArgumentException("'iterations' must be between 1 and 30");
+        }
+        String mask = args.string("mask", null);
+        Region region = region(world, args, 0);
+        return edits.edit(world, "Smoothed", (session, context) -> {
+            Mask m = mask == null ? null : FaweEdits.mask(mask, context);
+            return new HeightMap(session, region, m)
+                .applyFilter(new HeightMapFilter(new GaussianKernel(5, 1.0)), iterations);
+        });
+    }
+
+    private String naturalize(Args args) {
+        World world = edits.world(args.string("world"));
+        Region region = region(world, args, 0);
+        return edits.edit(world, "Naturalized", (session, context) -> session.naturalizeCuboidBlocks(region));
+    }
+
+    private String overlay(Args args) {
+        World world = edits.world(args.string("world"));
+        String pattern = args.string("pattern");
+        Region region = region(world, args, 0);
+        return edits.edit(world, "Overlaid", (session, context) ->
+            session.overlayCuboidBlocks(region, FaweEdits.pattern(pattern, context)));
+    }
+
+    private String feather(Args args) {
+        World world = edits.world(args.string("world"));
+        int ring = args.integer("width");
+        if (ring < 1 || ring > 64) {
+            throw new IllegalArgumentException("'width' must be between 1 and 64");
+        }
+        String mask = args.string("mask", null);
+        Integer edgeY = args.has("edge_y") ? args.integer("edge_y") : null;
+        Box platform = Box.of(args.integer("x1"), 0, args.integer("z1"), args.integer("x2"), 0, args.integer("z2"));
+        Region region = region(world, args, ring);
+        return edits.edit(world, "Feathered", (session, context) -> {
+            Mask m = mask == null ? null : FaweEdits.mask(mask, context);
+            int minX = region.getMinimumPoint().x();
+            int minZ = region.getMinimumPoint().z();
+            int width = region.getWidth();
+            int length = region.getLength();
+            int minY = region.getMinimumPoint().y();
+            int maxY = region.getMaximumPoint().y();
+            int[] current = new int[width * length];
+            for (int row = 0; row < length; row++) {
+                for (int column = 0; column < width; column++) {
+                    current[row * width + column] = m == null
+                        ? session.getHighestTerrainBlock(minX + column, minZ + row, minY, maxY)
+                        : session.getHighestTerrainBlock(minX + column, minZ + row, minY, maxY, m);
+                }
+            }
+            int platformHeight = edgeY != null ? edgeY
+                : FeatherBlend.platformHeight(current, minX, minZ, width, length, platform);
+            int[] target = FeatherBlend.target(current, minX, minZ, width, length, platform, ring, platformHeight);
+            return new HeightMap(session, region, current, false).apply(target);
+        });
+    }
+
+    private static Region region(World world, Args args, int margin) {
+        int minX = Math.min(args.integer("x1"), args.integer("x2")) - margin;
+        int maxX = Math.max(args.integer("x1"), args.integer("x2")) + margin;
+        int minZ = Math.min(args.integer("z1"), args.integer("z2")) - margin;
+        int maxZ = Math.max(args.integer("z1"), args.integer("z2")) + margin;
+        int y1 = args.integer("y1", world.getMinY());
+        int y2 = args.integer("y2", world.getMaxY());
+        long columns = (long) (maxX - minX + 1) * (maxZ - minZ + 1);
+        if (columns > MAX_COLUMNS) {
+            throw new IllegalArgumentException("The area has " + columns + " columns, the maximum is " + MAX_COLUMNS);
+        }
+        return new CuboidRegion(world, BlockVector3.at(minX, Math.min(y1, y2), minZ),
+            BlockVector3.at(maxX, Math.max(y1, y2), maxZ));
+    }
+
+    private static JsonObject schema(String json) {
+        return JsonParser.parseString(json).getAsJsonObject();
+    }
+}

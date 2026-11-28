@@ -55,8 +55,7 @@ public class McpService implements Service {
         tools.addAll(worldTools.tools());
         tools.addAll(new InspectTools(mainThread).tools());
         if (Bukkit.getPluginManager().isPluginEnabled(FAWE)) {
-            ToolProvider fawe = new FaweTools(mainThread, config, history);
-            tools.addAll(fawe.tools());
+            tools.addAll(FaweBundle.tools(mainThread, config, history));
             logger.info("FastAsyncWorldEdit found, its tools are available");
         }
         protocol = new McpProtocol("FlipsMcp", plugin.getPluginMeta().getVersion(), tools, logger);
