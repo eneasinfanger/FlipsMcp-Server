@@ -53,6 +53,7 @@ public class McpService implements Service {
         worldTools.loadWorlds(logger);
         List<McpTool> tools = new ArrayList<>(new BlockTools(mainThread, config, history).tools());
         tools.addAll(worldTools.tools());
+        tools.addAll(new InspectTools(mainThread).tools());
         if (Bukkit.getPluginManager().isPluginEnabled(FAWE)) {
             ToolProvider fawe = new FaweTools(mainThread, config, history);
             tools.addAll(fawe.tools());
