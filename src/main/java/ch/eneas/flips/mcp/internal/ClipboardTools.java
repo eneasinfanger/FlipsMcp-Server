@@ -52,12 +52,12 @@ final class ClipboardTools implements ToolProvider {
                     },"required":["world","x1","y1","z1","x2","y2","z2","name"]}"""), this::copy),
             new McpTool("paste_clipboard", "Pastes a clipboard with its origin at the position, including the rotations "
                 + "and flips that were applied to it. Can be undone with undo.",
-                schema("""
+                FaweEdits.withOptions(schema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},"name":{"type":"string"},
                       "x":{"type":"integer"},"y":{"type":"integer"},"z":{"type":"integer"},
                       "ignore_air":{"type":"boolean","description":"Keep existing blocks where the clipboard has air"}
-                    },"required":["world","name","x","y","z"]}"""), this::paste),
+                    },"required":["world","name","x","y","z"]}""")), this::paste),
             new McpTool("rotate_clipboard", "Rotates a clipboard around the Y axis. It adds to earlier rotations.",
                 schema("""
                     {"type":"object","properties":{
@@ -115,7 +115,11 @@ final class ClipboardTools implements ToolProvider {
         boolean ignoreAir = args.bool("ignore_air", false);
         long volume = holder.getClipboard().getRegion().getVolume();
         edits.checkVolume(volume);
-        return edits.edit(world, "Pasted", (session, context) -> {
+        BlockVector3 size = holder.getClipboard().getDimensions();
+        int reach = Math.max(size.x(), Math.max(size.y(), size.z()));
+        Box pasteBox = Box.of(position.x() - reach, position.y() - reach, position.z() - reach,
+            position.x() + reach, position.y() + reach, position.z() + reach);
+        return edits.edit(world, "Pasted", edits.options(args, pasteBox), (session, context) -> {
             Operations.complete(holder.createPaste(session).to(position).ignoreAirBlocks(ignoreAir).build());
             return (int) volume;
         });

@@ -17,6 +17,7 @@ final class FaweBundle {
         tools.addAll(new FaweTools(edits).tools());
         tools.addAll(new TerrainTools(edits).tools());
         tools.addAll(new ClipboardTools(edits).tools());
+        tools.addAll(new ShapeTools(edits).tools());
         return tools;
     }
 }

@@ -2,6 +2,7 @@ package ch.eneas.flips.mcp.internal;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.extent.clipboard.Clipboard;
 import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormat;
@@ -21,6 +22,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
@@ -45,17 +47,20 @@ final class FaweTools implements ToolProvider {
         return List.of(
             new McpTool("fill_pattern", "Fills the cuboid between two corners (inclusive) with a WorldEdit pattern. "
                 + "At most " + maxBlocks + " blocks per call. Can be undone with undo.",
-                schema("""
+                editSchema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},
                       "x1":{"type":"integer"},"y1":{"type":"integer"},"z1":{"type":"integer"},
                       "x2":{"type":"integer"},"y2":{"type":"integer"},"z2":{"type":"integer"},
-                      "pattern":{"type":"string","description":"%s"}
+                      "pattern":{"type":"string","description":"%s"},
+                      "hollow":{"type":"boolean","description":"Only fill the outer shell, same as faces 'all'"},
+                      "faces":{"type":"string","enum":["all","walls","walls_floor","walls_ceiling"],
+                        "description":"Which faces of a hollow fill to build: 'walls' leaves the floor and the ceiling open"}
                     },"required":["world","x1","y1","z1","x2","y2","z2","pattern"]}""".formatted(PATTERN_DESCRIPTION)),
                 this::fillPattern),
             new McpTool("replace_blocks", "Replaces the blocks matching a mask inside a cuboid with a pattern. "
                 + "At most " + maxBlocks + " blocks per call. Can be undone with undo.",
-                schema("""
+                editSchema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},
                       "x1":{"type":"integer"},"y1":{"type":"integer"},"z1":{"type":"integer"},
@@ -68,7 +73,7 @@ final class FaweTools implements ToolProvider {
                 + "for a cylinder the center of the bottom layer and the cylinder grows upwards by height, for a "
                 + "pyramid the center of the bottom layer and the radius is its number of layers. "
                 + "Can be undone with undo.",
-                schema("""
+                editSchema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},
                       "shape":{"type":"string","enum":["sphere","cylinder","pyramid"]},
@@ -83,7 +88,7 @@ final class FaweTools implements ToolProvider {
                 schema("{\"type\":\"object\",\"properties\":{}}"), this::listSchematics),
             new McpTool("paste_schematic", "Pastes a schematic from the FAWE schematics folder, with its origin at "
                 + "the given position. Can be undone with undo.",
-                schema("""
+                editSchema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},
                       "name":{"type":"string","description":"File name, see list_schematics"},
@@ -98,10 +103,32 @@ final class FaweTools implements ToolProvider {
         World world = edits.world(args.string("world"));
         Box box = FaweEdits.box(args);
         String pattern = args.string("pattern");
+        Optional<Faces> faces = Faces.from(args);
         edits.checkVolume(box.volume());
-        Region region = FaweEdits.region(world, box);
-        return edits.edit(world, "Filled", (session, context) ->
-            session.setBlocks(region, FaweEdits.pattern(pattern, context)));
+        return edits.edit(world, "Filled", edits.options(args, box), (session, context) -> {
+            Pattern p = FaweEdits.pattern(pattern, context);
+            Region region = FaweEdits.region(world, box);
+            if (faces.isEmpty()) {
+                return session.setBlocks(region, p);
+            }
+            return switch (faces.get()) {
+                case ALL -> session.makeCuboidFaces(region, p);
+                case WALLS -> session.makeCuboidWalls(region, p);
+                case WALLS_FLOOR -> session.makeCuboidWalls(region, p) + inside(session, world, box, box.minY(), p);
+                case WALLS_CEILING -> session.makeCuboidWalls(region, p) + inside(session, world, box, box.maxY(), p);
+            };
+        });
+    }
+
+    /**
+     * Fills the layer at y inside the walls, without the blocks the walls already cover.
+     */
+    private static int inside(EditSession session, World world, Box box, int y, Pattern pattern) {
+        if (box.maxX() - box.minX() < 2 || box.maxZ() - box.minZ() < 2) {
+            return 0;
+        }
+        return session.setBlocks(FaweEdits.region(world,
+            new Box(box.minX() + 1, y, box.minZ() + 1, box.maxX() - 1, y, box.maxZ() - 1)), pattern);
     }
 
     private String replaceBlocks(Args args) {
@@ -111,7 +138,7 @@ final class FaweTools implements ToolProvider {
         String pattern = args.string("pattern");
         edits.checkVolume(box.volume());
         Region region = FaweEdits.region(world, box);
-        return edits.edit(world, "Replaced", (session, context) ->
+        return edits.edit(world, "Replaced", edits.options(args, box), (session, context) ->
             session.replaceBlocks(region, FaweEdits.mask(mask, context), FaweEdits.pattern(pattern, context)));
     }
 
@@ -135,7 +162,15 @@ final class FaweTools implements ToolProvider {
             case "pyramid" -> Math.round(4.0 / 3.0 * Math.pow(radius, 3));
             default -> throw new IllegalArgumentException("Unknown shape '" + shape + "'");
         });
-        return edits.edit(world, "Built", (session, context) -> {
+        int cx = center.x();
+        int cy = center.y();
+        int cz = center.z();
+        Box shapeBox = switch (shape) {
+            case "sphere" -> Box.of(cx - radius, cy - radius, cz - radius, cx + radius, cy + radius, cz + radius);
+            case "cylinder" -> Box.of(cx - radius, cy, cz - radius, cx + radius, cy + height - 1, cz + radius);
+            default -> Box.of(cx - radius, cy, cz - radius, cx + radius, cy + radius, cz + radius);
+        };
+        return edits.edit(world, "Built", edits.options(args, shapeBox), (session, context) -> {
             Pattern p = FaweEdits.pattern(pattern, context);
             return switch (shape) {
                 case "sphere" -> session.makeSphere(center, p, radius, filled);
@@ -174,7 +209,11 @@ final class FaweTools implements ToolProvider {
         Clipboard clipboard = load(args.string("name"));
         long volume = clipboard.getRegion().getVolume();
         edits.checkVolume(volume);
-        return edits.edit(world, "Pasted", (session, context) -> {
+        BlockVector3 size = clipboard.getDimensions();
+        int reach = Math.max(size.x(), Math.max(size.y(), size.z()));
+        Box pasteBox = Box.of(position.x() - reach, position.y() - reach, position.z() - reach,
+            position.x() + reach, position.y() + reach, position.z() + reach);
+        return edits.edit(world, "Pasted", edits.options(args, pasteBox), (session, context) -> {
             ClipboardHolder holder = new ClipboardHolder(clipboard);
             holder.setTransform(new AffineTransform().rotateY(-rotation));
             Operations.complete(holder.createPaste(session).to(position).ignoreAirBlocks(ignoreAir).build());
@@ -205,5 +244,9 @@ final class FaweTools implements ToolProvider {
 
     private static JsonObject schema(String json) {
         return JsonParser.parseString(json).getAsJsonObject();
+    }
+
+    private static JsonObject editSchema(String json) {
+        return FaweEdits.withOptions(schema(json));
     }
 }

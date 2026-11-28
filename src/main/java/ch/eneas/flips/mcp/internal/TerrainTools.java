@@ -2,7 +2,12 @@ package ch.eneas.flips.mcp.internal;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.sk89q.worldedit.function.mask.BlockTypeMask;
 import com.sk89q.worldedit.function.mask.Mask;
+import com.sk89q.worldedit.function.pattern.BlockPattern;
+import com.sk89q.worldedit.function.pattern.Pattern;
+import com.sk89q.worldedit.world.block.BlockType;
+import com.sk89q.worldedit.world.block.BlockTypes;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.math.convolution.GaussianKernel;
 import com.sk89q.worldedit.math.convolution.HeightMap;
@@ -46,15 +51,36 @@ final class TerrainTools implements ToolProvider {
             new McpTool("naturalize_terrain", "Turns the top 3 layers of the surface into grass, dirt and dirt and "
                 + "everything below into stone, like natural terrain. At most " + MAX_COLUMNS
                 + " columns. Can be undone with undo.",
-                schema("""
-                    {"type":"object","properties":{%s},"required":["world","x1","z1","x2","z2"]}""".formatted(AREA)),
+                FaweEdits.withWhere(schema("""
+                    {"type":"object","properties":{%s},"required":["world","x1","z1","x2","z2"]}""".formatted(AREA))),
                 this::naturalize),
             new McpTool("overlay_terrain", "Places a pattern on top of the surface block of every column of an area. "
                 + "At most " + MAX_COLUMNS + " columns. Can be undone with undo.",
-                schema("""
+                FaweEdits.withWhere(schema("""
                     {"type":"object","properties":{%s,
                       "pattern":{"type":"string","description":"A WorldEdit pattern like 'snow_block' or '70%%grass_block,30%%moss_block'"}
-                    },"required":["world","x1","z1","x2","z2","pattern"]}""".formatted(AREA)), this::overlay),
+                    },"required":["world","x1","z1","x2","z2","pattern"]}""".formatted(AREA))), this::overlay),
+            new McpTool("replace_surface", "Replaces the top blocks of every column of an area with a pattern. The "
+                + "surface of a column is its highest block that matches 'terrain' (by default any solid block), so "
+                + "use 'terrain' to ignore trees and buildings. 'where' limits the replacement to blocks that match a "
+                + "mask. At most " + MAX_COLUMNS + " columns. Can be undone with undo.",
+                FaweEdits.withWhere(schema("""
+                    {"type":"object","properties":{%s,
+                      "pattern":{"type":"string","description":"A WorldEdit pattern like 'snow_block' or '70%%grass_block,30%%moss_block'"},
+                      "depth":{"type":"integer","minimum":1,"maximum":16,"description":"How many blocks to replace from the surface down, default 1"},
+                      "terrain":{"type":"string","description":"%s"}
+                    },"required":["world","x1","z1","x2","z2","pattern"]}""".formatted(AREA, MASK_DESCRIPTION))),
+                this::replaceSurface),
+            new McpTool("clear_trees", "Removes the logs, leaves and vines inside a box with air, which clears whole "
+                + "trees if the box contains them. Wooden parts of buildings inside the box are removed too. At most "
+                + "the FAWE block limit. Can be undone with undo.",
+                schema("""
+                    {"type":"object","properties":{
+                      "world":{"type":"string"},
+                      "x1":{"type":"integer"},"y1":{"type":"integer"},"z1":{"type":"integer"},
+                      "x2":{"type":"integer"},"y2":{"type":"integer"},"z2":{"type":"integer"},
+                      "vines":{"type":"boolean","description":"Also remove vines, default true"}
+                    },"required":["world","x1","y1","z1","x2","y2","z2"]}"""), this::clearTrees),
             new McpTool("feather_terrain", "Blends the terrain around a flat platform into the platform's edge height, "
                 + "replacing a hand-built slope. The rectangle (x1, z1, x2, z2) is the platform and stays as it is. "
                 + "Around it, within 'width' blocks, the ground changes smoothly from the platform's height to "
@@ -90,15 +116,69 @@ final class TerrainTools implements ToolProvider {
     private String naturalize(Args args) {
         World world = edits.world(args.string("world"));
         Region region = region(world, args, 0);
-        return edits.edit(world, "Naturalized", (session, context) -> session.naturalizeCuboidBlocks(region));
+        return edits.edit(world, "Naturalized", FaweEdits.whereOnly(args), (session, context) ->
+            session.naturalizeCuboidBlocks(region));
     }
 
     private String overlay(Args args) {
         World world = edits.world(args.string("world"));
         String pattern = args.string("pattern");
         Region region = region(world, args, 0);
-        return edits.edit(world, "Overlaid", (session, context) ->
+        return edits.edit(world, "Overlaid", FaweEdits.whereOnly(args), (session, context) ->
             session.overlayCuboidBlocks(region, FaweEdits.pattern(pattern, context)));
+    }
+
+    private String replaceSurface(Args args) {
+        World world = edits.world(args.string("world"));
+        String pattern = args.string("pattern");
+        String terrain = args.string("terrain", null);
+        int depth = args.integer("depth", 1);
+        if (depth < 1 || depth > 16) {
+            throw new IllegalArgumentException("'depth' must be between 1 and 16");
+        }
+        Region region = region(world, args, 0);
+        return edits.edit(world, "Replaced the surface of", FaweEdits.whereOnly(args), (session, context) -> {
+            Pattern p = FaweEdits.pattern(pattern, context);
+            Mask surface = terrain == null ? null : FaweEdits.mask(terrain, context);
+            int minX = region.getMinimumPoint().x();
+            int minY = region.getMinimumPoint().y();
+            int minZ = region.getMinimumPoint().z();
+            int maxY = region.getMaximumPoint().y();
+            int changed = 0;
+            for (int x = minX; x <= region.getMaximumPoint().x(); x++) {
+                for (int z = minZ; z <= region.getMaximumPoint().z(); z++) {
+                    int top = surface == null ? session.getHighestTerrainBlock(x, z, minY, maxY)
+                        : session.getHighestTerrainBlock(x, z, minY, maxY, surface);
+                    for (int y = top; y > top - depth && y >= minY; y--) {
+                        if (session.setBlock(x, y, z, p)) {
+                            changed++;
+                        }
+                    }
+                }
+            }
+            return changed;
+        });
+    }
+
+    private String clearTrees(Args args) {
+        World world = edits.world(args.string("world"));
+        Box box = FaweEdits.box(args);
+        boolean vines = args.bool("vines", true);
+        edits.checkVolume(box.volume());
+        Region region = FaweEdits.region(world, box);
+        return edits.edit(world, "Cleared", (session, context) -> {
+            List<BlockType> types = BlockType.REGISTRY.values().stream()
+                .filter(t -> {
+                    String id = t.id();
+                    return id.endsWith("_log") || id.endsWith("_wood") || id.endsWith("_leaves")
+                        || id.endsWith("_stem") && !id.contains("pumpkin") && !id.contains("melon")
+                        || vines && (id.equals("minecraft:vine") || id.equals("minecraft:cave_vines")
+                        || id.equals("minecraft:cave_vines_plant"));
+                })
+                .toList();
+            return session.replaceBlocks(region, new BlockTypeMask(session, types),
+                new BlockPattern(BlockTypes.AIR.getDefaultState()));
+        });
     }
 
     private String feather(Args args) {
