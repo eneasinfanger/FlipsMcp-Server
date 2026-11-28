@@ -27,6 +27,39 @@ class RegionDumpTest {
     }
 
     @Test
+    void layers_whenAxisX_thenGridsAreVerticalWithTheTopFirst() {
+        // arrange
+        Box box = Box.of(0, 0, 0, 1, 2, 1);
+        RegionDump.Blocks onlyTop = (x, y, z) -> y == 2 && z == 1 ? "minecraft:stone" : "minecraft:air";
+        // act
+        String dump = RegionDump.layers(box, onlyTop, 'x');
+        // assert
+        assertThat(dump).contains("x=0\n.0 y=2\n.. y=1\n.. y=0\n");
+        assertThat(dump).contains("x=1\n.0 y=2\n");
+    }
+
+    @Test
+    void layers_whenAxisZ_thenColumnsFollowX() {
+        // arrange
+        Box box = Box.of(0, 0, 0, 2, 1, 0);
+        RegionDump.Blocks stairs = (x, y, z) -> x == 2 && y == 0 ? "minecraft:stone" : "minecraft:air";
+        // act
+        String dump = RegionDump.layers(box, stairs, 'z');
+        // assert
+        assertThat(dump).contains("z=0\n... y=1\n..0 y=0\n");
+    }
+
+    @Test
+    void layers_whenAxisInvalid_thenThrows() {
+        // arrange
+        Box box = Box.of(0, 0, 0, 1, 1, 1);
+        // act
+        ThrowingCallable dump = () -> RegionDump.layers(box, (x, y, z) -> "air", 'q');
+        // assert
+        assertThatThrownBy(dump).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void layers_whenTooManyDistinctStates_thenThrows() {
         // arrange
         Box box = Box.of(0, 0, 0, 62, 0, 0);
