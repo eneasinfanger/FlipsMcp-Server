@@ -3,6 +3,7 @@ package ch.eneas.flips.mcp.internal;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Objects;
@@ -22,7 +23,7 @@ final class CommandNames {
         if (command == null) {
             return Set.of();
         }
-        Set<String> names = new HashSet<>();
+        Set<String> names = new HashSet<>(namespaced(label, known.keySet()));
         names.add(label);
         known.forEach((name, other) -> {
             if (isSame(command, other)) {
@@ -33,8 +34,24 @@ final class CommandNames {
     }
 
     /**
-     * The server registers a command under its label and under the namespaced label as two objects, so the same
-     * object is not enough. Two commands of the same class with the same name, description and permission are one.
+     * The names of the form {@code <namespace>:<label>} among the known names. The server registers a command under
+     * its label and under the namespaced label, and the two objects can differ in ways {@link #isSame} does not
+     * see, so the label is also matched by name.
+     */
+    static Set<String> namespaced(String label, Collection<String> knownNames) {
+        String suffix = ":" + label.toLowerCase(Locale.ROOT);
+        Set<String> names = new HashSet<>();
+        for (String name : knownNames) {
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(suffix) && lower.indexOf(':') == lower.length() - suffix.length()) {
+                names.add(lower);
+            }
+        }
+        return names;
+    }
+
+    /**
+     * Two commands of the same class with the same name, description and permission are one.
      */
     private static boolean isSame(Command a, Command b) {
         return a == b || a.getClass() == b.getClass() && a.getName().equals(b.getName())
