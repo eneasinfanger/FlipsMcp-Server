@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 final class WorldTools implements ToolProvider {
@@ -104,6 +105,11 @@ final class WorldTools implements ToolProvider {
                 schema("""
                     {"type":"object","properties":{"name":{"type":"string"},"confirm":{"type":"string"}},
                     "required":["name","confirm"]}"""), this::deleteWorld),
+            new McpTool("save_world", "Writes the loaded chunks, the world data and the players to disk, like /save-all "
+                + "flush. Edits are only kept in memory until the server saves, so call this after a build you do not "
+                + "want to lose, and before a restart. Without 'world' it saves every loaded world. It can take "
+                + "seconds on a large world.",
+                schema("{\"type\":\"object\",\"properties\":{\"world\":{\"type\":\"string\"}}}"), this::saveWorld),
             new McpTool("teleport_player", "Teleports an online player. Without y the player is placed on the highest block.",
                 schema("""
                     {"type":"object","properties":{
@@ -187,6 +193,28 @@ final class WorldTools implements ToolProvider {
         deleteFolder(folder, name);
         registry.remove(name);
         return "Deleted world '" + name + "'";
+    }
+
+    private String saveWorld(Args args) {
+        String name = args.string("world", null);
+        return mainThread.call(() -> {
+            List<World> worlds = name == null ? Bukkit.getWorlds() : List.of(world(name));
+            long start = System.nanoTime();
+            for (World world : worlds) {
+                world.save();
+            }
+            Bukkit.savePlayers();
+            return "Saved " + worlds.size() + " world(s) in " + (System.nanoTime() - start) / 1_000_000 + " ms: "
+                + worlds.stream().map(World::getName).collect(Collectors.joining(", "));
+        });
+    }
+
+    private static World world(String name) {
+        World world = Bukkit.getWorld(name);
+        if (world == null) {
+            throw new IllegalArgumentException("Unknown world '" + name + "', use list_worlds");
+        }
+        return world;
     }
 
     private String teleportPlayer(Args args) {
