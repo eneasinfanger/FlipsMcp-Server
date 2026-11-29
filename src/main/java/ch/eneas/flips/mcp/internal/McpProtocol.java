@@ -118,6 +118,9 @@ final class McpProtocol {
         }
         JsonObject arguments = params.get("arguments") instanceof JsonObject o ? o : new JsonObject();
         try {
+            if (tool.imageHandler() != null) {
+                return imageResult(tool.imageHandler().call(new Args(arguments)));
+            }
             return toolResult(tool.handler().call(new Args(arguments)), false);
         } catch (IllegalArgumentException e) {
             return toolResult(e.getMessage(), true);
@@ -125,6 +128,16 @@ final class McpProtocol {
             logger.error("Tool {} failed", tool.name(), e);
             return toolResult("Internal error, see the server log", true);
         }
+    }
+
+    private static JsonObject imageResult(McpTool.ImageResult image) {
+        JsonObject result = toolResult(image.text(), false);
+        JsonObject content = new JsonObject();
+        content.addProperty("type", "image");
+        content.addProperty("data", java.util.Base64.getEncoder().encodeToString(image.png()));
+        content.addProperty("mimeType", "image/png");
+        result.getAsJsonArray("content").add(content);
+        return result;
     }
 
     private static JsonObject toolResult(String text, boolean isError) {

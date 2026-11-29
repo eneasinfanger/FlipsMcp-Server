@@ -6,6 +6,9 @@ allowed-origins: []
 
 # Maximum number of blocks a single tool call may change.
 max-blocks-per-call: 20000
+# Maximum number of blocks a read-only call (datapack_save_structure, find_blocks) may read. Reading is cheaper than
+# editing, so this can be higher than max-blocks-per-call.
+max-structure-blocks: 250000
 # Maximum number of blocks a single FastAsyncWorldEdit tool call may change. Only used if FAWE is installed.
 fawe-max-blocks: 2000000
 # Number of edits that can be undone.
