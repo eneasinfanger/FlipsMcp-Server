@@ -55,6 +55,13 @@ public class McpService implements Service {
         tools.addAll(worldTools.tools());
         tools.addAll(new InspectTools(mainThread).tools());
         tools.addAll(new HistoryTools(history, config.undoHistory()).tools());
+        CommandPolicy policy = config.commandPolicy();
+        tools.addAll(new DatapackTools(mainThread, policy).tools());
+        if (config.commandsEnabled()) {
+            tools.addAll(new CommandTools(mainThread, policy, logger).tools());
+        } else {
+            logger.info("The command tool is disabled in the config");
+        }
         if (Bukkit.getPluginManager().isPluginEnabled(FAWE)) {
             tools.addAll(FaweBundle.tools(mainThread, config, history));
             logger.info("FastAsyncWorldEdit found, its tools are available");

@@ -3,6 +3,7 @@ package ch.eneas.flips.mcp.internal;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 
 record McpConfig(
@@ -11,7 +12,11 @@ record McpConfig(
     int maxBlocksPerCall,
     int faweMaxBlocks,
     int undoHistory,
-    Duration mainThreadTimeout
+    Duration mainThreadTimeout,
+    boolean commandsEnabled,
+    List<String> commandWhitelist,
+    List<String> commandBlacklist,
+    List<String> commandBlockedContent
 ) {
     static McpConfig from(ConfigurationSection c) {
         return new McpConfig(
@@ -20,7 +25,15 @@ record McpConfig(
             Math.max(1, c.getInt("max-blocks-per-call", 20000)),
             Math.max(1, c.getInt("fawe-max-blocks", 2_000_000)),
             Math.max(1, c.getInt("undo-history", 20)),
-            Duration.ofSeconds(Math.max(1, c.getInt("main-thread-timeout-seconds", 20)))
+            Duration.ofSeconds(Math.max(1, c.getInt("main-thread-timeout-seconds", 20))),
+            c.getBoolean("commands.enabled", true),
+            List.copyOf(c.getStringList("commands.whitelist")),
+            List.copyOf(c.getStringList("commands.blacklist")),
+            List.copyOf(c.getStringList("commands.blocked-content"))
         );
+    }
+
+    CommandPolicy commandPolicy() {
+        return new CommandPolicy(commandWhitelist, commandBlacklist, commandBlockedContent);
     }
 }

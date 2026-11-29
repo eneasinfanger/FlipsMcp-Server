@@ -12,3 +12,66 @@ fawe-max-blocks: 2000000
 undo-history: 20
 # Seconds a tool call waits for the main server thread.
 main-thread-timeout-seconds: 20
+
+# The run_command tool, which runs a command as the console. Anyone with the token above can run every command that is
+# whitelisted and not blacklisted here, so keep both lists as small as possible.
+commands:
+  enabled: true
+  # Commands that may be run. An entry is
+  #   'minecraft:*'  every command of a namespace (the vanilla commands, 'spark:*' for the spark plugin and so on),
+  #   'minecraft:place'  one command in a namespace, or
+  #   'place'  a command in every namespace.
+  # '*' allows everything, do not use it. The namespaces of a command show in its tab completion, for example
+  # '/minecraft:place'.
+  whitelist:
+    - 'minecraft:*'
+  # Commands that may never be run, even if they are whitelisted. A name without a namespace covers every namespace, so
+  # 'ban' also blocks 'minecraft:ban' and 'bukkit:ban'. A command like 'execute' that runs other commands is checked for
+  # the commands it runs.
+  blacklist:
+    # run the server and its player lists
+    - stop
+    - restart
+    - op
+    - deop
+    - ban
+    - ban-ip
+    - pardon
+    - pardon-ip
+    - whitelist
+    - kick
+    - transfer
+    - setidletimeout
+    - publish
+    # data and the console
+    - save-off
+    - reload
+    - rl
+    - debug
+    - perf
+    - jfr
+    # run arbitrary commands later or from files (datapacks are written with write_datapack)
+    - function
+    - schedule
+    - return
+    # block the server for a long time or keep chunks loaded
+    - locate
+    - forceload
+  # Content that may not appear anywhere in a command, nor in a file written with write_datapack. An entry is a block,
+  # entity or item id (with or without 'minecraft:', only as a whole word, so 'my_command_block_x' is fine) or, if it
+  # starts with 'nbt:', an NBT key such as 'nbt:Command'. Escape sequences (b) are decoded before the check. Add
+  # ids here for anything else you do not want, for example 'tnt_minecart' or 'ender_dragon'.
+  blocked-content:
+    # blocks and entities that run commands with the permissions of the server
+    - command_block
+    - repeating_command_block
+    - chain_command_block
+    - command_block_minecart
+    # the text of an existing command block
+    - 'nbt:Command'
+    # blocks that load structures or run tests
+    - structure_block
+    - test_block
+    - test_instance_block
+    # a click on text (chat, books, signs, dialogs) that runs a command as the player, who may be an operator
+    - run_command
