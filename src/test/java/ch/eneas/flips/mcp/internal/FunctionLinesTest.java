@@ -12,50 +12,40 @@ class FunctionLinesTest {
     @Test
     void commands_whenCommentsAndBlankLines_thenSkipsThem() {
         // arrange
-        String content = "# a comment\n\nsay hello\n   \n  tp @s 0 70 0  \n";
+        List<String> lines = List.of("# a comment", "", "say hello", "   ", "  tp @s 0 70 0  ");
         // act
-        List<String> commands = FunctionLines.commands(content);
+        List<String> commands = FunctionLines.commands(lines);
         // assert
         assertThat(commands).containsExactly("say hello", "tp @s 0 70 0");
     }
 
     @Test
-    void commands_whenALineContinues_thenJoinsIt() {
+    void commands_whenALineHasALineBreak_thenThrows() {
         // arrange
-        String content = "give @s stick[\\\n    custom_name=\"x\"\\\n]\nsay done";
+        List<String> lines = List.of("say hi\nstop");
         // act
-        List<String> commands = FunctionLines.commands(content);
+        ThrowingCallable parse = () -> FunctionLines.commands(lines);
         // assert
-        assertThat(commands).containsExactly("give @s stick[ custom_name=\"x\" ]", "say done");
+        assertThatThrownBy(parse).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("line break");
     }
 
     @Test
-    void commands_whenWindowsLineEndings_thenSplitsThem() {
+    void commands_whenALineEndsWithABackslash_thenThrows() {
         // arrange
-        String content = "say a\r\nsay b\r\n";
+        List<String> lines = List.of("say hi\\", "stop");
         // act
-        List<String> commands = FunctionLines.commands(content);
+        ThrowingCallable parse = () -> FunctionLines.commands(lines);
         // assert
-        assertThat(commands).containsExactly("say a", "say b");
+        assertThatThrownBy(parse).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("backslash");
     }
 
     @Test
     void commands_whenAMacroLine_thenThrows() {
         // arrange
-        String content = "say hi\n$say $(name)\n";
+        List<String> lines = List.of("say hi", "$say $(name)");
         // act
-        ThrowingCallable parse = () -> FunctionLines.commands(content);
+        ThrowingCallable parse = () -> FunctionLines.commands(lines);
         // assert
         assertThatThrownBy(parse).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("macro");
-    }
-
-    @Test
-    void commands_whenALineContinuesAtTheEnd_thenKeepsIt() {
-        // arrange
-        String content = "say hi\\";
-        // act
-        List<String> commands = FunctionLines.commands(content);
-        // assert
-        assertThat(commands).containsExactly("say hi");
     }
 }

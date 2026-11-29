@@ -56,7 +56,7 @@ public class McpService implements Service {
         tools.addAll(new InspectTools(mainThread).tools());
         tools.addAll(new HistoryTools(history, config.undoHistory()).tools());
         CommandPolicy policy = config.commandPolicy();
-        tools.addAll(new DatapackTools(mainThread, policy).tools());
+        tools.addAll(new DatapackTools(mainThread, policy, config.maxBlocksPerCall(), CodecValidator.create(logger)).tools());
         if (config.commandsEnabled()) {
             tools.addAll(new CommandTools(mainThread, policy, logger).tools());
         } else {

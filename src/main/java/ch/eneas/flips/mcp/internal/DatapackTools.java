@@ -1,14 +1,17 @@
 package ch.eneas.flips.mcp.internal;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import io.papermc.paper.datapack.Datapack;
 import io.papermc.paper.datapack.DatapackManager;
 import io.papermc.paper.datapack.DatapackSource;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.structure.Structure;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,6 +19,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -25,23 +29,34 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Datapacks of the main world. Content that is loaded when the server starts (biomes, dimension types, noise
- * settings, structures) is only read after a restart, a reload does not pick it up.
+ * Datapacks of the main world. A client never writes a file: it names a kind and an id and the server picks the path
+ * and writes the content (see {@link DatapackKinds}). Content that is loaded when the server starts (biomes, dimension
+ * types, noise settings, structures) is only read after a restart, a reload does not pick it up.
  */
 final class DatapackTools implements ToolProvider {
     private static final Pattern NAME = Pattern.compile("[a-z0-9_]{1,32}");
+    private static final Pattern TAG_VALUE = Pattern.compile("#?([a-z0-9_.-]+:)?[a-z0-9_.-]+(/[a-z0-9_.-]+)*");
     private static final String MARKER = ".flipsmcp";
-    private static final int MAX_FILES = 200;
+    private static final int MAX_ENTRIES = 100;
     private static final int MAX_FILE_BYTES = 256 * 1024;
+    private static final int MAX_LISTED = 500;
     /** Newer pack formats are declared with min_format and max_format, the server refuses a pack_format above this. */
     private static final int LAST_SINGLE_FORMAT = 81;
 
     private final MainThread mainThread;
     private final CommandPolicy policy;
+    private final long maxStructureBlocks;
+    private final EntryValidator validator;
 
-    DatapackTools(MainThread mainThread, CommandPolicy policy) {
+    DatapackTools(MainThread mainThread, CommandPolicy policy, long maxStructureBlocks, EntryValidator validator) {
         this.mainThread = mainThread;
         this.policy = policy;
+        this.maxStructureBlocks = maxStructureBlocks;
+        this.validator = validator;
+    }
+
+    /** A file the server writes: its path in the pack and its text, and the commands if it is a function. */
+    private record PackFile(String path, String content, List<String> commands, String kind, JsonObject data) {
     }
 
     /**
@@ -49,52 +64,95 @@ final class DatapackTools implements ToolProvider {
      * rules as a command of run_command: no blocked content in any file and only allowed commands in a function.
      * Call it on the main thread.
      */
-    private void screen(String path, String content) {
+    private void screen(PackFile file) {
         try {
-            String blocked = policy.blockedContent(content);
+            String blocked = policy.blockedContent(file.content());
             if (blocked != null) {
                 throw new IllegalArgumentException("It contains '" + blocked + "', which is blocked");
             }
-            if (path.endsWith(".mcfunction")) {
-                for (String command : FunctionLines.commands(content)) {
-                    CommandPolicy.Decision decision = policy.check(command, CommandNames::of);
-                    if (!decision.allowed()) {
-                        throw new IllegalArgumentException("A command is not allowed (" + decision.reason()
-                            + "): " + command);
-                    }
+            for (String command : file.commands()) {
+                CommandPolicy.Decision decision = policy.check(command, CommandNames::of);
+                if (!decision.allowed()) {
+                    throw new IllegalArgumentException("A command is not allowed (" + decision.reason() + "): "
+                        + command);
                 }
             }
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("File '" + path + "': " + e.getMessage());
+            throw new IllegalArgumentException("File '" + file.path() + "': " + e.getMessage());
         }
     }
 
     @Override
     public List<McpTool> tools() {
+        String packProperties = """
+            "pack":{"type":"string","pattern":"^[a-z0-9_]{1,32}$","description":"The folder name of the pack. It is \
+            created by the first call, and only packs made by these tools can be changed."},
+            "description":{"type":"string","description":"Only used when the call creates the pack"}""";
+        String kinds = DatapackKinds.JSON.stream().map(k -> "\"" + k + "\"").collect(Collectors.joining(","));
+        String tagTypes = DatapackKinds.TAG_TYPES.stream().map(k -> "\"" + k + "\"").collect(Collectors.joining(","));
+        String after = " Then call reload_datapacks. Worldgen and dimension content is only read after a server "
+            + "restart.";
         return List.of(
             new McpTool("list_datapacks", "Lists the datapacks of the server with their name, whether they are enabled, "
                 + "whether they fit this version and their description. Packs from the datapacks folder of the main "
                 + "world are called 'file/<folder>'.",
                 schema("{\"type\":\"object\",\"properties\":{}}"), this::list),
-            new McpTool("write_datapack", "Writes a datapack into the datapacks folder of the main world, with a "
-                + "pack.mcmeta that matches this server version. Every file is a path below data/<namespace>/ (lower "
-                + "case, ending with .json, .mcfunction or .txt) and its text, .json files are checked. Functions "
-                + "run commands with the permissions of the server, so every command of a function has to be allowed "
-                + "by the command whitelist and blacklist, macro lines are refused, and no file may contain blocked "
-                + "content (command blocks and so on, see the config). Then call reload_datapacks. Worldgen files (biomes, dimension types, noise settings, structures) are only "
-                + "read after a server restart.",
+            new McpTool("datapack_put", "Adds data-driven entries to a datapack: you give the kind (a folder like "
+                + "worldgen/biome, dimension_type, loot_table, recipe or advancement), the id (my_pack:name) and the "
+                + "entry as a JSON object, the server writes the file with the right path and a pack.mcmeta that "
+                + "matches this server version. An entry with the same id is replaced. Use datapack_put_function for "
+                + "functions and datapack_put_tag for tags. Entries of the worldgen and dimension registries are parsed like the game does and refused if it would not accept them. Files may not contain blocked content (command blocks "
+                + "and so on, see the config)." + after,
                 schema("""
                     {"type":"object","properties":{
-                      "name":{"type":"string","pattern":"^[a-z0-9_]{1,32}$","description":"The folder name of the pack"},
-                      "description":{"type":"string"},
-                      "files":{"type":"array","maxItems":%d,"items":{"type":"object","properties":{
-                        "path":{"type":"string","description":"For example data/my_pack/worldgen/biome/ember.json"},
-                        "content":{"type":"string"}
-                      },"required":["path","content"]}},
-                      "replace":{"type":"boolean","description":"Replace a pack that this tool wrote earlier, default false"},
-                      "pack_format":{"type":"integer","description":"Only if the format of the server cannot be read"}
-                    },"required":["name","files"]}""".formatted(MAX_FILES)), this::write),
-            new McpTool("delete_datapack", "Disables and deletes a datapack that write_datapack wrote.",
+                      %s,
+                      "entries":{"type":"array","minItems":1,"maxItems":%d,"items":{"type":"object","properties":{
+                        "kind":{"type":"string","enum":[%s]},
+                        "id":{"type":"string","description":"For example my_pack:ember_wastes"},
+                        "data":{"type":"object","description":"The content of the entry, as the game reads it"}
+                      },"required":["kind","id","data"]}}
+                    },"required":["pack","entries"]}""".formatted(packProperties, MAX_ENTRIES, kinds)), this::put),
+            new McpTool("datapack_put_function", "Adds a function to a datapack. A function runs commands with the "
+                + "permissions of the server, so every command has to be allowed by the command whitelist and "
+                + "blacklist of the config. Give one command per array entry, without a leading slash. Macro lines "
+                + "($...) are refused. Lines starting with # are comments." + after,
+                schema("""
+                    {"type":"object","properties":{
+                      %s,
+                      "id":{"type":"string","description":"For example my_pack:util/hello"},
+                      "commands":{"type":"array","minItems":1,"items":{"type":"string"}}
+                    },"required":["pack","id","commands"]}""".formatted(packProperties)), this::putFunction),
+            new McpTool("datapack_put_tag", "Adds a tag to a datapack, for example a block tag, or the function tag "
+                + "minecraft:tick or minecraft:load. Values are ids ('minecraft:stone'), other tags ('#minecraft:logs') "
+                + "or objects {\"id\":..., \"required\":false}." + after,
+                schema("""
+                    {"type":"object","properties":{
+                      %s,
+                      "type":{"type":"string","enum":[%s]},
+                      "id":{"type":"string","description":"For example minecraft:mineable/pickaxe"},
+                      "values":{"type":"array","items":{}},
+                      "replace":{"type":"boolean","description":"Drop the values of other packs for this tag, default false"}
+                    },"required":["pack","type","id","values"]}""".formatted(packProperties, tagTypes)), this::putTag),
+            new McpTool("datapack_save_structure", "Saves a region of a world as a structure template into a datapack "
+                + "(data/<namespace>/structure/<name>.nbt), which jigsaw structures and the structure block can "
+                + "place." + after,
+                schema("""
+                    {"type":"object","properties":{
+                      %s,
+                      "id":{"type":"string","description":"For example my_pack:house"},
+                      "world":{"type":"string"},
+                      "x1":{"type":"integer"},"y1":{"type":"integer"},"z1":{"type":"integer"},
+                      "x2":{"type":"integer"},"y2":{"type":"integer"},"z2":{"type":"integer"},
+                      "include_entities":{"type":"boolean","description":"Default false"}
+                    },"required":["pack","id","world","x1","y1","z1","x2","y2","z2"]}""".formatted(packProperties)),
+                this::saveStructure),
+            new McpTool("datapack_get", "Lists the files of a pack that these tools wrote, or reads one entry: give "
+                + "kind (as for datapack_put, or function, or tags/<type>) and id.",
+                schema("""
+                    {"type":"object","properties":{
+                      "pack":{"type":"string"},"kind":{"type":"string"},"id":{"type":"string"}
+                    },"required":["pack"]}"""), this::get),
+            new McpTool("delete_datapack", "Disables and deletes a datapack that these tools wrote.",
                 schema("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}"),
                 this::delete),
             new McpTool("set_datapack", "Enables or disables a datapack by the name that list_datapacks shows. The "
@@ -117,75 +175,202 @@ final class DatapackTools implements ToolProvider {
         });
     }
 
-    private String write(Args args) {
-        String name = validName(args.string("name"));
-        String description = args.string("description", "Written by FlipsMcp");
-        boolean replace = args.bool("replace", false);
-        List<JsonElement> files = args.array("files").asList();
-        if (files.isEmpty() || files.size() > MAX_FILES) {
-            throw new IllegalArgumentException("'files' needs 1 to " + MAX_FILES + " entries");
+    private String put(Args args) {
+        List<JsonElement> entries = args.array("entries").asList();
+        if (entries.isEmpty() || entries.size() > MAX_ENTRIES) {
+            throw new IllegalArgumentException("'entries' needs 1 to " + MAX_ENTRIES + " entries");
         }
-        Set<String> seen = new HashSet<>();
-        List<String[]> checked = files.stream().map(f -> {
-            Args file = Args.of(f);
-            String path = DatapackPaths.check(file.string("path"));
-            String content = file.string("content");
-            if (!seen.add(path)) {
-                throw new IllegalArgumentException("The path '" + path + "' is given twice");
+        List<PackFile> files = entries.stream().map(e -> {
+            Args entry = Args.of(e);
+            String kind = entry.string("kind");
+            if (!DatapackKinds.JSON.contains(kind)) {
+                throw new IllegalArgumentException("Unknown kind '" + kind + "', use one of "
+                    + String.join(", ", DatapackKinds.JSON) + ". Functions, tags and structures have their own tools");
             }
-            if (content.getBytes(StandardCharsets.UTF_8).length > MAX_FILE_BYTES) {
-                throw new IllegalArgumentException("The file '" + path + "' is larger than " + MAX_FILE_BYTES + " bytes");
-            }
-            if (path.endsWith(".json")) {
-                try {
-                    JsonParser.parseString(content);
-                } catch (JsonParseException e) {
-                    throw new IllegalArgumentException("The file '" + path + "' is not valid JSON: " + e.getMessage());
-                }
-            }
-            return new String[] {path, content};
+            return jsonFile(kind, entry.string("id"), entry.object("data"));
         }).toList();
-        JsonObject mcmeta = packMeta(description, args.has("pack_format") ? args.integer("pack_format") : null);
-        return mainThread.call(() -> {
-            checked.forEach(file -> screen(file[0], file[1]));
-            Path folder = folder().resolve(name);
-            if (Files.exists(folder)) {
-                if (!Files.exists(folder.resolve(MARKER))) {
-                    throw new IllegalArgumentException("'" + name + "' exists and was not written by this tool");
-                }
-                if (!replace) {
-                    throw new IllegalArgumentException("'" + name + "' exists, set 'replace' to overwrite it");
-                }
-                deleteFolder(folder);
+        return store(args, files);
+    }
+
+    private String putFunction(Args args) {
+        List<String> lines = args.array("commands").asList().stream().map(e -> {
+            if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) {
+                throw new IllegalArgumentException("Every entry of 'commands' must be a string");
             }
+            return e.getAsString();
+        }).toList();
+        List<String> commands = FunctionLines.commands(lines);
+        if (commands.isEmpty()) {
+            throw new IllegalArgumentException("'commands' has no command");
+        }
+        String content = lines.stream().map(String::strip).collect(Collectors.joining("\n")) + "\n";
+        String path = DatapackKinds.path(DatapackKinds.FUNCTION, args.string("id"));
+        checkSize(path, content);
+        return store(args, List.of(new PackFile(path, content, commands, null, null)));
+    }
+
+    private String putTag(Args args) {
+        String type = args.string("type");
+        JsonArray values = new JsonArray();
+        for (JsonElement value : args.array("values")) {
+            boolean valid = value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                && TAG_VALUE.matcher(value.getAsString()).matches()
+                || value.isJsonObject() && value.getAsJsonObject().has("id");
+            if (!valid) {
+                throw new IllegalArgumentException("A tag value must be an id like 'minecraft:stone', a tag like "
+                    + "'#minecraft:logs' or an object with an 'id': " + value);
+            }
+            values.add(value);
+        }
+        JsonObject tag = new JsonObject();
+        tag.addProperty("replace", args.bool("replace", false));
+        tag.add("values", values);
+        return store(args, List.of(jsonFile("tags/" + type, args.string("id"), tag)));
+    }
+
+    private PackFile jsonFile(String kind, String id, JsonObject data) {
+        String path = DatapackKinds.path(kind, id);
+        String content = data.toString();
+        checkSize(path, content);
+        return new PackFile(path, content, List.of(), kind, data);
+    }
+
+    private static void checkSize(String path, String content) {
+        if (content.getBytes(StandardCharsets.UTF_8).length > MAX_FILE_BYTES) {
+            throw new IllegalArgumentException("The file '" + path + "' is larger than " + MAX_FILE_BYTES + " bytes");
+        }
+    }
+
+    private String store(Args args, List<PackFile> files) {
+        String name = validName(args.string("pack"));
+        String description = args.string("description", "Written by FlipsMcp");
+        Set<String> seen = new HashSet<>();
+        files.forEach(f -> {
+            if (!seen.add(f.path())) {
+                throw new IllegalArgumentException("The path '" + f.path() + "' is given twice");
+            }
+        });
+        JsonObject mcmeta = packMeta(description);
+        return mainThread.call(() -> {
+            files.forEach(this::screen);
+            List<String> warnings = validate(files);
+            Path folder = openPack(name, mcmeta);
             try {
-                Files.createDirectories(folder);
-                Files.writeString(folder.resolve(MARKER), "", StandardCharsets.UTF_8);
-                Files.writeString(folder.resolve("pack.mcmeta"), mcmeta.toString(), StandardCharsets.UTF_8);
-                for (String[] file : checked) {
-                    Path target = folder.resolve(file[0]).normalize();
-                    if (!target.startsWith(folder)) {
-                        throw new IllegalArgumentException("The path '" + file[0] + "' leaves the datapack");
-                    }
+                for (PackFile file : files) {
+                    Path target = resolve(folder, file.path());
                     Files.createDirectories(target.getParent());
-                    Files.writeString(target, file[1], StandardCharsets.UTF_8);
+                    Files.writeString(target, file.content(), StandardCharsets.UTF_8);
                 }
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
             Bukkit.getDatapackManager().refreshPacks();
-            return "Wrote the datapack '" + name + "' with " + checked.size() + " files to " + folder
-                + ". Call reload_datapacks, and restart the server for worldgen files.";
+            return wrote(name, files.stream().map(PackFile::path).toList()) + warnings(warnings);
+        });
+    }
+
+    /**
+     * Parses the entries with the codecs of the game, so that an entry the server would refuse at its next start is
+     * refused here, before anything is written. An entry that only names another entry that is not loaded yet is
+     * written and reported. Call it on the main thread.
+     *
+     * @return the notes for the client about entries that could not be checked completely
+     */
+    private List<String> validate(List<PackFile> files) {
+        List<String> notes = new ArrayList<>();
+        for (PackFile file : files) {
+            if (file.kind() == null) {
+                continue;
+            }
+            validator.check(file.kind(), file.data()).ifPresent(message -> {
+                if (!DatapackIssues.isMissingReference(message)) {
+                    throw new IllegalArgumentException("File '" + file.path() + "' is not accepted by the game: "
+                        + message);
+                }
+                notes.add(file.path() + " refers to an entry that is not loaded yet (" + message + ")");
+            });
+        }
+        return notes;
+    }
+
+    private static String warnings(List<String> notes) {
+        return notes.isEmpty() ? "" : "\nNot checked completely, the rest of the entry was accepted:\n"
+            + String.join("\n", notes);
+    }
+
+    private String saveStructure(Args args) {
+        String name = validName(args.string("pack"));
+        String path = DatapackKinds.path(DatapackKinds.STRUCTURE, args.string("id"));
+        Box box = Box.of(args.integer("x1"), args.integer("y1"), args.integer("z1"),
+            args.integer("x2"), args.integer("y2"), args.integer("z2"));
+        if (box.volume() > maxStructureBlocks) {
+            throw new IllegalArgumentException("The region has " + box.volume() + " blocks, the limit is "
+                + maxStructureBlocks + " (max-blocks-per-call)");
+        }
+        boolean entities = args.bool("include_entities", false);
+        JsonObject mcmeta = packMeta(args.string("description", "Written by FlipsMcp"));
+        return mainThread.call(() -> {
+            World world = Bukkit.getWorld(args.string("world"));
+            if (world == null) {
+                throw new IllegalArgumentException("Unknown world '" + args.string("world") + "', use list_worlds");
+            }
+            if (box.minY() < world.getMinHeight() || box.maxY() >= world.getMaxHeight()) {
+                throw new IllegalArgumentException("The region is outside the world height "
+                    + world.getMinHeight() + ".." + (world.getMaxHeight() - 1));
+            }
+            Structure structure = Bukkit.getStructureManager().createStructure();
+            structure.fill(new Location(world, box.minX(), box.minY(), box.minZ()),
+                new Location(world, box.maxX(), box.maxY(), box.maxZ()), entities);
+            Path folder = openPack(name, mcmeta);
+            try {
+                Path target = resolve(folder, path);
+                Files.createDirectories(target.getParent());
+                Bukkit.getStructureManager().saveStructure(target.toFile(), structure);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            Bukkit.getDatapackManager().refreshPacks();
+            return wrote(name, List.of(path));
+        });
+    }
+
+    private String get(Args args) {
+        String name = validName(args.string("pack"));
+        boolean entry = args.has("kind") || args.has("id");
+        String path = entry ? DatapackKinds.path(args.string("kind"), args.string("id")) : null;
+        return mainThread.call(() -> {
+            Path folder = ownPack(name);
+            if (path == null) {
+                try (Stream<Path> walk = Files.walk(folder)) {
+                    List<String> found = walk.filter(Files::isRegularFile)
+                        .map(p -> folder.relativize(p).toString().replace('\\', '/'))
+                        .filter(p -> p.startsWith("data/")).sorted().limit(MAX_LISTED + 1L).toList();
+                    return found.size() > MAX_LISTED
+                        ? String.join("\n", found.subList(0, MAX_LISTED)) + "\n... more files"
+                        : String.join("\n", found);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+            if (path.endsWith(".nbt")) {
+                throw new IllegalArgumentException("A structure is binary and cannot be read here");
+            }
+            Path file = resolve(folder, path);
+            if (!Files.isRegularFile(file)) {
+                throw new IllegalArgumentException("No such entry in '" + name + "': " + path);
+            }
+            try {
+                return Files.readString(file, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         });
     }
 
     private String delete(Args args) {
         String name = validName(args.string("name"));
         return mainThread.call(() -> {
-            Path folder = folder().resolve(name);
-            if (!Files.exists(folder.resolve(MARKER))) {
-                throw new IllegalArgumentException("'" + name + "' was not written by write_datapack");
-            }
+            Path folder = ownPack(name);
             Datapack pack = Bukkit.getDatapackManager().getPack("file/" + name);
             if (pack != null && pack.isEnabled()) {
                 pack.setEnabled(false);
@@ -224,6 +409,44 @@ final class DatapackTools implements ToolProvider {
         });
     }
 
+    private static String wrote(String pack, List<String> paths) {
+        boolean worldgen = paths.stream().anyMatch(p -> p.contains("/worldgen/") || p.contains("/dimension"));
+        return "Wrote " + paths.size() + " file(s) to the datapack '" + pack + "':\n" + String.join("\n", paths)
+            + "\nCall reload_datapacks" + (worldgen ? ", and restart the server for the worldgen content." : ".");
+    }
+
+    /** The folder of a pack, created with its pack.mcmeta if it does not exist. Call it on the main thread. */
+    private static Path openPack(String name, JsonObject mcmeta) {
+        Path folder = folder().resolve(name);
+        if (Files.exists(folder)) {
+            return ownPack(name);
+        }
+        try {
+            Files.createDirectories(folder);
+            Files.writeString(folder.resolve(MARKER), "", StandardCharsets.UTF_8);
+            Files.writeString(folder.resolve("pack.mcmeta"), mcmeta.toString(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return folder;
+    }
+
+    private static Path ownPack(String name) {
+        Path folder = folder().resolve(name);
+        if (!Files.exists(folder.resolve(MARKER))) {
+            throw new IllegalArgumentException("'" + name + "' does not exist or was not written by these tools");
+        }
+        return folder;
+    }
+
+    private static Path resolve(Path folder, String path) {
+        Path target = folder.resolve(path).normalize();
+        if (!target.startsWith(folder)) {
+            throw new IllegalArgumentException("The path '" + path + "' leaves the datapack");
+        }
+        return target;
+    }
+
     private static String describe(List<Datapack> packs) {
         return packs.stream()
             .map(p -> "%s: %s, %s, %s, %s".formatted(p.getName(), p.isEnabled() ? "enabled" : "disabled",
@@ -251,10 +474,10 @@ final class DatapackTools implements ToolProvider {
      * The pack.mcmeta of a new pack, with the data pack format of this server version, which the version.json of the
      * server has.
      */
-    private static JsonObject packMeta(String description, Integer packFormat) {
-        Integer format = packFormat != null ? packFormat : serverPackFormat();
+    private static JsonObject packMeta(String description) {
+        Integer format = serverPackFormat();
         if (format == null) {
-            throw new IllegalArgumentException("Could not read the pack format of the server, pass 'pack_format'");
+            throw new IllegalArgumentException("Could not read the pack format of the server");
         }
         JsonObject pack = new JsonObject();
         if (format > LAST_SINGLE_FORMAT) {
@@ -301,7 +524,7 @@ final class DatapackTools implements ToolProvider {
 
     private static String validName(String name) {
         if (!NAME.matcher(name).matches()) {
-            throw new IllegalArgumentException("'name' must be 1 to 32 characters of a-z, 0-9 and _");
+            throw new IllegalArgumentException("'pack' must be 1 to 32 characters of a-z, 0-9 and _");
         }
         return name;
     }

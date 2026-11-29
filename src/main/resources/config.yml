@@ -50,14 +50,14 @@ commands:
     - debug
     - perf
     - jfr
-    # run arbitrary commands later or from files (datapacks are written with write_datapack)
+    # run arbitrary commands later or from files (datapacks are written with the datapack_put tools)
     - function
     - schedule
     - return
     # block the server for a long time or keep chunks loaded
     - locate
     - forceload
-  # Content that may not appear anywhere in a command, nor in a file written with write_datapack. An entry is a block,
+  # Content that may not appear anywhere in a command, nor in a file written by the datapack tools. An entry is a block,
   # entity or item id (with or without 'minecraft:', only as a whole word, so 'my_command_block_x' is fine) or, if it
   # starts with 'nbt:', an NBT key such as 'nbt:Command'. Escape sequences (b) are decoded before the check. Add
   # ids here for anything else you do not want, for example 'tnt_minecart' or 'ender_dragon'.

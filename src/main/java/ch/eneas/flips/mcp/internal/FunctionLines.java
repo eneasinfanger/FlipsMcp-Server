@@ -1,6 +1,5 @@
 package ch.eneas.flips.mcp.internal;
 
-import java.util.ArrayList;
 import java.util.List;
 
 final class FunctionLines {
@@ -8,38 +7,24 @@ final class FunctionLines {
     }
 
     /**
-     * The commands of a function file: without blank lines and comments, with a command that continues on the next
-     * line after a trailing backslash joined into one.
+     * The commands among the lines of a function, without blank lines and comments.
      *
-     * @throws IllegalArgumentException for a macro line (starting with $), whose command is only known when it runs
+     * @throws IllegalArgumentException for a line with a line break (it would hide a second command), a trailing
+     *                                  backslash (it joins the next line) or a macro (starting with $), because
+     *                                  the command of a macro is only known when the function runs
      */
-    static List<String> commands(String content) {
-        List<String> commands = new ArrayList<>();
-        StringBuilder pending = null;
-        for (String raw : content.split("\\R", -1)) {
-            String line = raw.strip();
-            if (pending == null && (line.isEmpty() || line.startsWith("#"))) {
-                continue;
+    static List<String> commands(List<String> lines) {
+        return lines.stream().map(String::strip).filter(l -> !l.isEmpty() && !l.startsWith("#")).peek(l -> {
+            if (l.contains("\n") || l.contains("\r")) {
+                throw new IllegalArgumentException("A line must be one command, without a line break: " + l);
             }
-            boolean continues = line.endsWith("\\");
-            String part = continues ? line.substring(0, line.length() - 1).stripTrailing() : line;
-            pending = (pending == null ? new StringBuilder() : pending.append(' ')).append(part);
-            if (!continues) {
-                commands.add(finish(pending.toString()));
-                pending = null;
+            if (l.endsWith("\\")) {
+                throw new IllegalArgumentException("A line may not end with a backslash: " + l);
             }
-        }
-        if (pending != null) {
-            commands.add(finish(pending.toString()));
-        }
-        return commands;
-    }
-
-    private static String finish(String command) {
-        if (command.startsWith("$")) {
-            throw new IllegalArgumentException("The macro line '" + command + "' cannot be checked, "
-                + "because its command is only known when the function runs");
-        }
-        return command;
+            if (l.startsWith("$")) {
+                throw new IllegalArgumentException("The macro line '" + l + "' cannot be checked, "
+                    + "because its command is only known when the function runs");
+            }
+        }).toList();
     }
 }
