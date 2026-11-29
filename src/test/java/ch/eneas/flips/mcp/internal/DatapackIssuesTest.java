@@ -24,4 +24,27 @@ class DatapackIssuesTest {
         // assert
         assertThat(missing).isFalse();
     }
+
+    @Test
+    void missing_whenTheMessageNamesAKey_thenGivesRegistryAndId() {
+        // arrange
+        String message = "Failed to get element ResourceKey[minecraft:worldgen/configured_feature / mcptest:not_there]";
+        // act
+        var missing = DatapackIssues.missing(message);
+        // assert
+        assertThat(missing).hasValueSatisfying(m -> {
+            assertThat(m.registry()).isEqualTo("worldgen/configured_feature");
+            assertThat(m.id()).isEqualTo("mcptest:not_there");
+        });
+    }
+
+    @Test
+    void missing_whenAnotherError_thenEmpty() {
+        // arrange
+        String message = "No key effects in MapLike[{}]";
+        // act
+        var missing = DatapackIssues.missing(message);
+        // assert
+        assertThat(missing).isEmpty();
+    }
 }

@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import org.bukkit.Bukkit;
 import org.slf4j.Logger;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.List;
@@ -22,22 +23,29 @@ final class CodecValidator implements EntryValidator {
     private final Map<String, Object> codecs;
     private final Object jsonOps;
     private final Method parse;
+    private final Method encodeStart;
     private final Method error;
+    private final Method result;
     private final Method message;
     private final Method createOps;
     private final Method getServer;
     private final Method registryAccess;
+    private final Logger logger;
 
-    private CodecValidator(Map<String, Object> codecs, Object jsonOps, Method parse, Method error, Method message,
-                           Method createOps, Method getServer, Method registryAccess) {
+    private CodecValidator(Map<String, Object> codecs, Object jsonOps, Method parse, Method encodeStart, Method error,
+                           Method result, Method message, Method createOps, Method getServer, Method registryAccess,
+                           Logger logger) {
         this.codecs = codecs;
         this.jsonOps = jsonOps;
         this.parse = parse;
+        this.encodeStart = encodeStart;
         this.error = error;
+        this.result = result;
         this.message = message;
         this.createOps = createOps;
         this.getServer = getServer;
         this.registryAccess = registryAccess;
+        this.logger = logger;
     }
 
     /**
@@ -63,9 +71,10 @@ final class CodecValidator implements EntryValidator {
             Class<?> provider = Class.forName("net.minecraft.core.HolderLookup$Provider", true, loader);
             Method getServer = Bukkit.getServer().getClass().getMethod("getServer");
             return new CodecValidator(codecs, jsonOps, codec.getMethod("parse", dynamicOps, Object.class),
-                result.getMethod("error"), resultError.getMethod("message"),
+                codec.getMethod("encodeStart", dynamicOps, Object.class), result.getMethod("error"),
+                result.getMethod("result"), resultError.getMethod("message"),
                 registryOps.getMethod("create", dynamicOps, provider), getServer,
-                getServer.getReturnType().getMethod("registryAccess"));
+                getServer.getReturnType().getMethod("registryAccess"), logger);
         } catch (ReflectiveOperationException | RuntimeException e) {
             logger.warn("Could not reach the registry codecs of the server, datapack entries are not validated", e);
             return NONE;
@@ -78,6 +87,11 @@ final class CodecValidator implements EntryValidator {
         return location.startsWith(PREFIX) ? location.substring(PREFIX.length()) : location;
     }
 
+    @Override
+    public boolean covers(String kind) {
+        return codecs.containsKey(kind);
+    }
+
     /** Call it on the main thread. */
     @Override
     public Optional<String> check(String kind, JsonElement data) {
@@ -86,12 +100,42 @@ final class CodecValidator implements EntryValidator {
             return Optional.empty();
         }
         try {
-            Object server = getServer.invoke(Bukkit.getServer());
-            Object ops = createOps.invoke(null, jsonOps, registryAccess.invoke(server));
-            Optional<?> failure = (Optional<?>) error.invoke(parse.invoke(codec, ops, data));
+            Optional<?> failure = (Optional<?>) error.invoke(parse.invoke(codec, ops(), data));
             return failure.isPresent() ? Optional.of((String) message.invoke(failure.get())) : Optional.empty();
+        } catch (InvocationTargetException e) {
+            // a codec that throws on an entry would stop the server too
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            return Optional.of("the parser of the game threw " + cause.getClass().getSimpleName() + ": "
+                + cause.getMessage());
         } catch (ReflectiveOperationException | RuntimeException e) {
+            logger.warn("Could not run the codec for {}", kind, e);
             return Optional.empty();
         }
+    }
+
+    /** Call it on the main thread. */
+    @Override
+    public List<String> ignoredKeys(String kind, JsonElement data) {
+        Object codec = codecs.get(kind);
+        if (codec == null) {
+            return List.of();
+        }
+        try {
+            Object ops = ops();
+            Optional<?> parsed = (Optional<?>) result.invoke(parse.invoke(codec, ops, data));
+            if (parsed.isEmpty()) {
+                return List.of();
+            }
+            Optional<?> encoded = (Optional<?>) result.invoke(encodeStart.invoke(codec, ops, parsed.get()));
+            return encoded.isPresent() && encoded.get() instanceof JsonElement json
+                ? IgnoredKeys.find(data, json) : List.of();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    private Object ops() throws ReflectiveOperationException {
+        Object server = getServer.invoke(Bukkit.getServer());
+        return createOps.invoke(null, jsonOps, registryAccess.invoke(server));
     }
 }

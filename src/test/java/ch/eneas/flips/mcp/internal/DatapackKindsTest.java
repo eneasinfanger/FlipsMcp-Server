@@ -54,4 +54,30 @@ class DatapackKindsTest {
             assertThatThrownBy(path).isInstanceOf(IllegalArgumentException.class);
         }
     }
+
+    @Test
+    void parse_whenAJsonEntry_thenGivesKindAndId() {
+        // arrange
+        String path = "data/my_pack/worldgen/biome/ember/ash.json";
+        // act
+        var entry = DatapackKinds.parse(path);
+        // assert
+        assertThat(entry).hasValueSatisfying(e -> {
+            assertThat(e.kind()).isEqualTo("worldgen/biome");
+            assertThat(e.id()).isEqualTo("my_pack:ember/ash");
+        });
+    }
+
+    @Test
+    void parse_whenNotAJsonEntry_thenEmpty() {
+        // arrange
+        String function = "data/my_pack/function/hello.mcfunction";
+        String tag = "data/my_pack/tags/block/soft.json";
+        // act
+        var first = DatapackKinds.parse(function);
+        var second = DatapackKinds.parse(tag);
+        // assert
+        assertThat(first).isEmpty();
+        assertThat(second).isEmpty();
+    }
 }

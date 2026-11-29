@@ -3,6 +3,7 @@ package ch.eneas.flips.mcp.internal;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import io.papermc.paper.datapack.Datapack;
 import io.papermc.paper.datapack.DatapackManager;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -46,13 +48,13 @@ final class DatapackTools implements ToolProvider {
     private final MainThread mainThread;
     private final CommandPolicy policy;
     private final long maxStructureBlocks;
-    private final EntryValidator validator;
+    private final DatapackChecker checker;
 
     DatapackTools(MainThread mainThread, CommandPolicy policy, long maxStructureBlocks, EntryValidator validator) {
         this.mainThread = mainThread;
         this.policy = policy;
         this.maxStructureBlocks = maxStructureBlocks;
-        this.validator = validator;
+        this.checker = new DatapackChecker(validator);
     }
 
     /** A file the server writes: its path in the pack and its text, and the commands if it is a function. */
@@ -101,7 +103,7 @@ final class DatapackTools implements ToolProvider {
                 + "worldgen/biome, dimension_type, loot_table, recipe or advancement), the id (my_pack:name) and the "
                 + "entry as a JSON object, the server writes the file with the right path and a pack.mcmeta that "
                 + "matches this server version. An entry with the same id is replaced. Use datapack_put_function for "
-                + "functions and datapack_put_tag for tags. Entries of the worldgen and dimension registries are parsed like the game does and refused if it would not accept them. Files may not contain blocked content (command blocks "
+                + "functions and datapack_put_tag for tags. Worldgen and dimension entries are parsed with the codecs of this running server and refused with nothing written if it would not accept them; the result lists what could not be checked (see datapack_validate). Files may not contain blocked content (command blocks "
                 + "and so on, see the config)." + after,
                 schema("""
                     {"type":"object","properties":{
@@ -135,7 +137,11 @@ final class DatapackTools implements ToolProvider {
                     },"required":["pack","type","id","values"]}""".formatted(packProperties, tagTypes)), this::putTag),
             new McpTool("datapack_save_structure", "Saves a region of a world as a structure template into a datapack "
                 + "(data/<namespace>/structure/<name>.nbt), which jigsaw structures and the structure block can "
-                + "place." + after,
+                + "place. Both corners are inclusive, like in the other tools. The result gives the saved size and the "
+                + "block counts. Air in a template replaces what is there when it is placed (water, for example): to "
+                + "keep the surroundings, reference the template through a processor_list with a "
+                + "minecraft:block_ignore processor that lists minecraft:air, or place structure_void blocks instead "
+                + "of air. It can save regions up to max-structure-blocks." + after,
                 schema("""
                     {"type":"object","properties":{
                       %s,
@@ -146,14 +152,28 @@ final class DatapackTools implements ToolProvider {
                       "include_entities":{"type":"boolean","description":"Default false"}
                     },"required":["pack","id","world","x1","y1","z1","x2","y2","z2"]}""".formatted(packProperties)),
                 this::saveStructure),
-            new McpTool("datapack_get", "Lists the files of a pack that these tools wrote, or reads one entry: give "
+            new McpTool("datapack_get", "Lists the files of a pack that these tools wrote, or reads one entry (a structure is summarised: size, block counts): give "
                 + "kind (as for datapack_put, or function, or tags/<type>) and id.",
                 schema("""
                     {"type":"object","properties":{
                       "pack":{"type":"string"},"kind":{"type":"string"},"id":{"type":"string"}
                     },"required":["pack"]}"""), this::get),
-            new McpTool("delete_datapack", "Disables and deletes a datapack that these tools wrote.",
-                schema("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}"),
+            new McpTool("datapack_validate", "Checks every entry of a pack that these tools wrote the way the server "
+                + "does when it starts, without a restart: the codecs of the game for worldgen and dimension entries, "
+                + "entries and templates that are named but exist nowhere, templates that have no block but air, and "
+                + "biomes whose features cannot be put in one order (which stops the server from starting). The codecs "
+                + "are the ones of the running server, so they match its version. The result also lists what was NOT "
+                + "checked: kinds the game does not parse until they are loaded (loot tables, recipes, advancements) "
+                + "and keys that the parser skipped without an error. Use it before a restart.",
+                schema("{\"type\":\"object\",\"properties\":{\"pack\":{\"type\":\"string\"}},\"required\":[\"pack\"]}"),
+                this::validate),
+            new McpTool("delete_datapack", "Disables and deletes a datapack that these tools wrote. Refused while the "
+                + "main world still uses a dimension that the pack defines (in its level.dat or its dimensions "
+                + "folder), because the server then fails at every start; 'force' skips that check.",
+                schema("""
+                    {"type":"object","properties":{"name":{"type":"string"},
+                    "force":{"type":"boolean","description":"Delete even if a world uses the pack's dimensions, default false"}},
+                    "required":["name"]}"""),
                 this::delete),
             new McpTool("set_datapack", "Enables or disables a datapack by the name that list_datapacks shows. The "
                 + "server reloads its data when it does.",
@@ -253,7 +273,7 @@ final class DatapackTools implements ToolProvider {
         JsonObject mcmeta = packMeta(description);
         return mainThread.call(() -> {
             files.forEach(this::screen);
-            List<String> warnings = validate(files);
+            List<String> notes = requireNoProblems(name, files);
             Path folder = openPack(name, mcmeta);
             try {
                 for (PackFile file : files) {
@@ -265,37 +285,62 @@ final class DatapackTools implements ToolProvider {
                 throw new UncheckedIOException(e);
             }
             Bukkit.getDatapackManager().refreshPacks();
-            return wrote(name, files.stream().map(PackFile::path).toList()) + warnings(warnings);
+            return wrote(name, files.stream().map(PackFile::path).toList()) + withNotes(notes);
         });
     }
 
-    /**
-     * Parses the entries with the codecs of the game, so that an entry the server would refuse at its next start is
-     * refused here, before anything is written. An entry that only names another entry that is not loaded yet is
-     * written and reported. Call it on the main thread.
-     *
-     * @return the notes for the client about entries that could not be checked completely
-     */
-    private List<String> validate(List<PackFile> files) {
-        List<String> notes = new ArrayList<>();
-        for (PackFile file : files) {
-            if (file.kind() == null) {
-                continue;
-            }
-            validator.check(file.kind(), file.data()).ifPresent(message -> {
-                if (!DatapackIssues.isMissingReference(message)) {
-                    throw new IllegalArgumentException("File '" + file.path() + "' is not accepted by the game: "
-                        + message);
-                }
-                notes.add(file.path() + " refers to an entry that is not loaded yet (" + message + ")");
-            });
-        }
-        return notes;
+    private static String withNotes(List<String> notes) {
+        return notes.isEmpty() ? "" : "\nNotes on the check:\n" + String.join("\n", notes);
     }
 
-    private static String warnings(List<String> notes) {
-        return notes.isEmpty() ? "" : "\nNot checked completely, the rest of the entry was accepted:\n"
-            + String.join("\n", notes);
+    /**
+     * Refuses the files if the server would refuse them at its next start (see {@link DatapackChecker}), before
+     * anything is written. Call it on the main thread.
+     *
+     * @return what the check could not tell
+     */
+    private List<String> requireNoProblems(String pack, List<PackFile> files) {
+        List<DatapackChecker.Entry> entries = new ArrayList<>();
+        for (PackFile file : files) {
+            DatapackKinds.parse(file.path()).ifPresent(e ->
+                entries.add(new DatapackChecker.Entry(file.path(), e.kind(), e.id(), file.data())));
+        }
+        List<String> problems = checker.check(folder(), pack, entries);
+        if (!problems.isEmpty()) {
+            throw new IllegalArgumentException("Nothing was written, the server would not accept this:\n"
+                + String.join("\n", problems));
+        }
+        return checker.notes(entries);
+    }
+
+    private String validate(Args args) {
+        String name = validName(args.string("pack"));
+        return mainThread.call(() -> {
+            Path folder = ownPack(name);
+            List<DatapackChecker.Entry> entries = new ArrayList<>();
+            List<String> problems = new ArrayList<>();
+            try (Stream<Path> walk = Files.walk(folder)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String path = folder.relativize(file).toString().replace('\\', '/');
+                    var parsed = DatapackKinds.parse(path);
+                    if (parsed.isEmpty()) {
+                        continue;
+                    }
+                    try {
+                        entries.add(new DatapackChecker.Entry(path, parsed.get().kind(), parsed.get().id(),
+                            JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8))));
+                    } catch (JsonParseException e) {
+                        problems.add(path + " is not valid JSON: " + e.getMessage());
+                    }
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            problems.addAll(checker.check(folder().toAbsolutePath(), name, entries));
+            String notes = withNotes(checker.notes(entries));
+            return problems.isEmpty() ? "No problems found in " + entries.size() + " entries of '" + name + "'" + notes
+                : problems.size() + " problem(s) in '" + name + "':\n" + String.join("\n", problems) + notes;
+        });
     }
 
     private String saveStructure(Args args) {
@@ -305,7 +350,7 @@ final class DatapackTools implements ToolProvider {
             args.integer("x2"), args.integer("y2"), args.integer("z2"));
         if (box.volume() > maxStructureBlocks) {
             throw new IllegalArgumentException("The region has " + box.volume() + " blocks, the limit is "
-                + maxStructureBlocks + " (max-blocks-per-call)");
+                + maxStructureBlocks + " (max-structure-blocks)");
         }
         boolean entities = args.bool("include_entities", false);
         JsonObject mcmeta = packMeta(args.string("description", "Written by FlipsMcp"));
@@ -320,7 +365,7 @@ final class DatapackTools implements ToolProvider {
             }
             Structure structure = Bukkit.getStructureManager().createStructure();
             structure.fill(new Location(world, box.minX(), box.minY(), box.minZ()),
-                new Location(world, box.maxX(), box.maxY(), box.maxZ()), entities);
+                new Location(world, box.maxX() + 1, box.maxY() + 1, box.maxZ() + 1), entities);
             Path folder = openPack(name, mcmeta);
             try {
                 Path target = resolve(folder, path);
@@ -330,9 +375,10 @@ final class DatapackTools implements ToolProvider {
                 throw new UncheckedIOException(e);
             }
             Bukkit.getDatapackManager().refreshPacks();
-            return wrote(name, List.of(path));
+            return wrote(name, List.of(path)) + "\n" + StructureBlocks.describe(structure);
         });
     }
+
 
     private String get(Args args) {
         String name = validName(args.string("pack"));
@@ -352,12 +398,16 @@ final class DatapackTools implements ToolProvider {
                     throw new UncheckedIOException(e);
                 }
             }
-            if (path.endsWith(".nbt")) {
-                throw new IllegalArgumentException("A structure is binary and cannot be read here");
-            }
             Path file = resolve(folder, path);
             if (!Files.isRegularFile(file)) {
                 throw new IllegalArgumentException("No such entry in '" + name + "': " + path);
+            }
+            if (path.endsWith(".nbt")) {
+                try {
+                    return StructureBlocks.describe(Bukkit.getStructureManager().loadStructure(file.toFile()));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
             }
             try {
                 return Files.readString(file, StandardCharsets.UTF_8);
@@ -369,8 +419,17 @@ final class DatapackTools implements ToolProvider {
 
     private String delete(Args args) {
         String name = validName(args.string("name"));
+        boolean force = args.bool("force", false);
         return mainThread.call(() -> {
             Path folder = ownPack(name);
+            List<String> used = force ? List.of() : dimensionsInUse(folder);
+            if (!used.isEmpty()) {
+                throw new IllegalArgumentException("Not deleted: the world still uses the dimension(s) "
+                    + String.join(", ", used) + " of this pack (its level.dat or its dimensions folder names them), and "
+                    + "the server would not start without the pack. Remove those dimensions first (delete their "
+                    + "folders below the dimensions folder of the main world and the entries of level.dat while the "
+                    + "server is stopped), or pass force=true if the server is going to be repaired by hand");
+            }
             Datapack pack = Bukkit.getDatapackManager().getPack("file/" + name);
             if (pack != null && pack.isEnabled()) {
                 pack.setEnabled(false);
@@ -379,6 +438,28 @@ final class DatapackTools implements ToolProvider {
             Bukkit.getDatapackManager().refreshPacks();
             return "Deleted the datapack '" + name + "'";
         });
+    }
+
+    /** The dimensions that the pack defines and that the main world still uses. */
+    private static List<String> dimensionsInUse(Path pack) {
+        List<String> dimensions = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(pack)) {
+            for (Path file : walk.filter(Files::isRegularFile).toList()) {
+                DatapackKinds.parse(pack.relativize(file).toString().replace('\\', '/'))
+                    .filter(e -> e.kind().equals("dimension")).ifPresent(e -> dimensions.add(e.id()));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        Path world = Bukkit.getWorlds().getFirst().getWorldFolder().toPath();
+        List<String> used = new ArrayList<>(DimensionUse.inUse(world, dimensions));
+        for (World loaded : Bukkit.getWorlds()) {
+            String key = loaded.getKey().toString();
+            if (dimensions.contains(key) && !used.contains(key)) {
+                used.add(key);
+            }
+        }
+        return used;
     }
 
     private String set(Args args) {

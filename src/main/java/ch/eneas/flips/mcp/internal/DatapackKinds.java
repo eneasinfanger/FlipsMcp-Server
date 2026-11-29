@@ -62,6 +62,24 @@ final class DatapackKinds {
         return "data/" + id.substring(0, colon) + "/" + kind + "/" + id.substring(colon + 1) + extension;
     }
 
+    /** A JSON entry of a pack, found from its path. */
+    record Entry(String kind, String id) {
+    }
+
+    /**
+     * @param path a path below the datapack folder, like {@code data/my_pack/worldgen/biome/ember.json}
+     * @return the kind and the id of the entry, or empty if the path is not a JSON entry of one of {@link #JSON}
+     */
+    static java.util.Optional<Entry> parse(String path) {
+        String[] parts = path.split("/", 3);
+        if (parts.length < 3 || !parts[0].equals("data") || !path.endsWith(".json")) {
+            return java.util.Optional.empty();
+        }
+        String rest = parts[2].substring(0, parts[2].length() - ".json".length());
+        return JSON.stream().filter(k -> rest.startsWith(k + "/")).max(java.util.Comparator.comparingInt(String::length))
+            .map(k -> new Entry(k, parts[1] + ":" + rest.substring(k.length() + 1)));
+    }
+
     private static Set<String> sorted(String... names) {
         return Collections.unmodifiableSet(new TreeSet<>(Set.of(names)));
     }
