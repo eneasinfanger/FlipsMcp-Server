@@ -130,4 +130,26 @@ class ShapesTest {
         assertThat(arch).contains(from, to);
         assertThat(arch.stream().mapToInt(Pos::y).max().orElseThrow()).isEqualTo(10);
     }
+
+    @Test
+    void ellipsoid_whenLowerHalf_thenHasNothingAboveTheCenterLayer() {
+        // arrange
+        int radius = 5;
+        // act
+        Set<Pos> bowl = Shapes.ellipsoid(0, 10, 0, radius, radius, radius, false, -1);
+        // assert
+        assertThat(bowl).contains(new Pos(0, 10, 0), new Pos(0, 5, 0)).doesNotContain(new Pos(0, 11, 0));
+        assertThat(bowl.stream().mapToInt(Pos::y).max().orElseThrow()).isEqualTo(10);
+    }
+
+    @Test
+    void frustum_whenDifferentRadiiAlongXAndZ_thenIsAnEllipse() {
+        // arrange
+        int height = 3;
+        // act
+        Set<Pos> tube = Shapes.frustum(0, 0, 0, 8, 3, 8, 3, height, false);
+        // assert
+        assertThat(tube).contains(new Pos(8, 0, 0), new Pos(0, 0, 3)).doesNotContain(new Pos(0, 0, 5),
+            new Pos(8, 0, 3));
+    }
 }

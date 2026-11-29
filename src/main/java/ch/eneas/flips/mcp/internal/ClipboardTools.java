@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
 final class ClipboardTools implements ToolProvider {
     private static final Pattern NAME = Pattern.compile("[a-z0-9_]{1,32}");
     private static final int MAX_CLIPBOARDS = 16;
+    private static final int MAX_REPEAT = 200;
 
     private final FaweEdits edits;
     private final Map<String, ClipboardHolder> clipboards = new TreeMap<>();
@@ -51,13 +52,16 @@ final class ClipboardTools implements ToolProvider {
                       "origin_x":{"type":"integer"},"origin_y":{"type":"integer"},"origin_z":{"type":"integer"}
                     },"required":["world","x1","y1","z1","x2","y2","z2","name"]}"""), this::copy),
             new McpTool("paste_clipboard", "Pastes a clipboard with its origin at the position, including the rotations "
-                + "and flips that were applied to it. Can be undone with undo.",
+                + "and flips that were applied to it. With 'repeat' and 'step_x/y/z' it pastes a row of copies, for example a "
+                + "colonnade. Can be undone with undo.",
                 FaweEdits.withOptions(schema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},"name":{"type":"string"},
                       "x":{"type":"integer"},"y":{"type":"integer"},"z":{"type":"integer"},
-                      "ignore_air":{"type":"boolean","description":"Keep existing blocks where the clipboard has air"}
-                    },"required":["world","name","x","y","z"]}""")), this::paste),
+                      "ignore_air":{"type":"boolean","description":"Keep existing blocks where the clipboard has air"},
+                      "repeat":{"type":"integer","minimum":1,"maximum":%d,"description":"Paste this many copies, each moved by the step from the one before, default 1"},
+                      "step_x":{"type":"integer"},"step_y":{"type":"integer"},"step_z":{"type":"integer"}
+                    },"required":["world","name","x","y","z"]}""".formatted(MAX_REPEAT))), this::paste),
             new McpTool("rotate_clipboard", "Rotates a clipboard around the Y axis. It adds to earlier rotations.",
                 schema("""
                     {"type":"object","properties":{
@@ -113,14 +117,25 @@ final class ClipboardTools implements ToolProvider {
         ClipboardHolder holder = get(args.string("name"));
         BlockVector3 position = BlockVector3.at(args.integer("x"), args.integer("y"), args.integer("z"));
         boolean ignoreAir = args.bool("ignore_air", false);
-        long volume = holder.getClipboard().getRegion().getVolume();
+        int repeat = args.integer("repeat", 1);
+        if (repeat < 1 || repeat > MAX_REPEAT) {
+            throw new IllegalArgumentException("'repeat' must be 1 to " + MAX_REPEAT);
+        }
+        BlockVector3 step = BlockVector3.at(args.integer("step_x", 0), args.integer("step_y", 0),
+            args.integer("step_z", 0));
+        long volume = holder.getClipboard().getRegion().getVolume() * repeat;
         edits.checkVolume(volume);
         BlockVector3 size = holder.getClipboard().getDimensions();
         int reach = Math.max(size.x(), Math.max(size.y(), size.z()));
-        Box pasteBox = Box.of(position.x() - reach, position.y() - reach, position.z() - reach,
-            position.x() + reach, position.y() + reach, position.z() + reach);
+        BlockVector3 last = position.add(step.multiply(repeat - 1));
+        Box pasteBox = Box.of(Math.min(position.x(), last.x()) - reach, Math.min(position.y(), last.y()) - reach,
+            Math.min(position.z(), last.z()) - reach, Math.max(position.x(), last.x()) + reach,
+            Math.max(position.y(), last.y()) + reach, Math.max(position.z(), last.z()) + reach);
         return edits.edit(world, "Pasted", edits.options(args, pasteBox), (session, context) -> {
-            Operations.complete(holder.createPaste(session).to(position).ignoreAirBlocks(ignoreAir).build());
+            for (int i = 0; i < repeat; i++) {
+                Operations.complete(holder.createPaste(session).to(position.add(step.multiply(i)))
+                    .ignoreAirBlocks(ignoreAir).build());
+            }
             return (int) volume;
         });
     }

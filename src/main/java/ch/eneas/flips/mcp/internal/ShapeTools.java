@@ -28,22 +28,25 @@ final class ShapeTools implements ToolProvider {
     @Override
     public List<McpTool> tools() {
         return List.of(
-            new McpTool("build_shape", "Builds an ellipsoid, a dome, a cone or frustum, a torus, a line or a curve. "
+            new McpTool("build_shape", "Builds an ellipsoid, a dome, a bowl, a cone or frustum, a torus, a line or a curve. "
                 + "(x, y, z) is the center of an ellipsoid or a torus, the center of the base of a dome, a cone and a "
-                + "frustum, and the start of a line or a curve. A dome is the upper half of an ellipsoid and a hollow "
-                + "dome has no floor. A hollow cone, frustum or cylinder has no top and no bottom. A cone is a "
-                + "frustum with top_radius 0, a cylinder one with the same radius at both ends. A curve bends towards "
+                + "frustum, the center of the rim of a bowl, and the start of a line or a curve. A dome is the upper half of an "
+                + "ellipsoid, a bowl the lower half (a hull, a basin), and a hollow dome or bowl has no flat side. A hollow "
+                + "cone, frustum or cylinder has no top and no bottom. A cone is a "
+                + "frustum with top_radius 0, a cylinder one with the same radius at both ends, and with radius_z and "
+                + "top_radius_z the layers are ellipses (an elliptic cylinder). A curve bends towards "
                 + "its control point. Can be undone with undo.",
                 FaweEdits.withOptions(schema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},
-                      "shape":{"type":"string","enum":["ellipsoid","dome","frustum","torus","line","curve"]},
+                      "shape":{"type":"string","enum":["ellipsoid","dome","bowl","frustum","torus","line","curve"]},
                       "x":{"type":"integer"},"y":{"type":"integer"},"z":{"type":"integer"},
-                      "radius_x":{"type":"integer","description":"Ellipsoid and dome"},
-                      "radius_y":{"type":"integer","description":"Ellipsoid and dome, the height of a dome"},
-                      "radius_z":{"type":"integer","description":"Ellipsoid and dome"},
-                      "radius":{"type":"integer","description":"Radius of the bottom of a frustum"},
+                      "radius_x":{"type":"integer","description":"Ellipsoid, dome and bowl"},
+                      "radius_y":{"type":"integer","description":"Ellipsoid, dome and bowl, the height or depth of a dome or bowl"},
+                      "radius_z":{"type":"integer","description":"Ellipsoid, dome and bowl, and the radius along z of the bottom of a frustum"},
+                      "radius":{"type":"integer","description":"Radius of the bottom of a frustum (along x)"},
                       "top_radius":{"type":"integer","description":"Radius of the top of a frustum, default 0 for a cone"},
+                      "top_radius_z":{"type":"integer","description":"Frustum, radius along z of the top, default top_radius"},
                       "height":{"type":"integer","description":"Frustum"},
                       "major_radius":{"type":"integer","description":"Torus, from the center to the middle of the tube"},
                       "minor_radius":{"type":"integer","description":"Torus, the radius of the tube"},
@@ -70,24 +73,28 @@ final class ShapeTools implements ToolProvider {
         String pattern = args.string("pattern");
         long limit = 4L * edits.maxBlocks();
         Set<Pos> positions = switch (shape) {
-            case "ellipsoid", "dome" -> {
+            case "ellipsoid", "dome", "bowl" -> {
                 int rx = radius(args, "radius_x");
                 int ry = radius(args, "radius_y");
                 int rz = radius(args, "radius_z");
                 checkBounds((2L * rx + 3) * (2L * ry + 3) * (2L * rz + 3), limit);
-                yield Shapes.ellipsoid(x, y, z, rx, ry, rz, hollow, shape.equals("dome"));
+                yield Shapes.ellipsoid(x, y, z, rx, ry, rz, hollow, shape.equals("dome") ? 1 : shape.equals("bowl") ? -1 : 0);
             }
             case "frustum" -> {
                 int bottom = radius(args, "radius");
+                int bottomZ = args.has("radius_z") ? radius(args, "radius_z") : bottom;
                 int top = args.integer("top_radius", 0);
+                int topZ = args.integer("top_radius_z", top);
                 int height = args.integer("height");
-                if (top < 0 || top > MAX_RADIUS || height < 1 || height > 4 * MAX_RADIUS) {
-                    throw new IllegalArgumentException("'top_radius' must be 0 to " + MAX_RADIUS + " and 'height' 1 to "
-                        + 4 * MAX_RADIUS);
+                if (top < 0 || top > MAX_RADIUS || topZ < 0 || topZ > MAX_RADIUS || height < 1
+                    || height > 4 * MAX_RADIUS) {
+                    throw new IllegalArgumentException("'top_radius' and 'top_radius_z' must be 0 to " + MAX_RADIUS
+                        + " and 'height' 1 to " + 4 * MAX_RADIUS);
                 }
-                long width = 2L * Math.max(bottom, top) + 3;
-                checkBounds(width * width * height, limit);
-                yield Shapes.frustum(x, y, z, bottom, top, height, hollow);
+                long widthX = 2L * Math.max(bottom, top) + 3;
+                long widthZ = 2L * Math.max(bottomZ, topZ) + 3;
+                checkBounds(widthX * widthZ * height, limit);
+                yield Shapes.frustum(x, y, z, bottom, bottomZ, top, topZ, height, hollow);
             }
             case "torus" -> {
                 int major = radius(args, "major_radius");

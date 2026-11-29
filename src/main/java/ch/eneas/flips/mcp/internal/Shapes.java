@@ -16,13 +16,21 @@ final class Shapes {
     }
 
     static Set<Pos> ellipsoid(int cx, int cy, int cz, double rx, double ry, double rz, boolean hollow, boolean upperHalf) {
+        return ellipsoid(cx, cy, cz, rx, ry, rz, hollow, upperHalf ? 1 : 0);
+    }
+
+    /**
+     * @param half 1 for the upper half (a dome), -1 for the lower half (a bowl), 0 for the whole ellipsoid. The layer
+     *             of the center belongs to both halves.
+     */
+    static Set<Pos> ellipsoid(int cx, int cy, int cz, double rx, double ry, double rz, boolean hollow, int half) {
         Inside inside = (dx, dy, dz) -> sq(dx / (rx + 0.5)) + sq(dy / (ry + 0.5)) + sq(dz / (rz + 0.5)) <= 1;
         Set<Pos> result = new LinkedHashSet<>();
         int ex = (int) Math.ceil(rx) + 1;
         int ey = (int) Math.ceil(ry) + 1;
         int ez = (int) Math.ceil(rz) + 1;
         for (int dx = -ex; dx <= ex; dx++) {
-            for (int dy = upperHalf ? 0 : -ey; dy <= ey; dy++) {
+            for (int dy = half > 0 ? 0 : -ey; dy <= (half < 0 ? 0 : ey); dy++) {
                 for (int dz = -ez; dz <= ez; dz++) {
                     if (inside.test(dx, dy, dz) && !(hollow && surrounded(inside, dx, dy, dz))) {
                         result.add(new Pos(cx + dx, cy + dy, cz + dz));
@@ -38,18 +46,28 @@ final class Shapes {
      * shape has no top and no bottom.
      */
     static Set<Pos> frustum(int cx, int cy, int cz, double bottomRadius, double topRadius, int height, boolean hollow) {
+        return frustum(cx, cy, cz, bottomRadius, bottomRadius, topRadius, topRadius, height, hollow);
+    }
+
+    /**
+     * Like the circular frustum, with a radius along x and a different one along z, so the layers are ellipses.
+     */
+    static Set<Pos> frustum(int cx, int cy, int cz, double bottomRx, double bottomRz, double topRx, double topRz,
+                            int height, boolean hollow) {
         Set<Pos> result = new LinkedHashSet<>();
-        int extent = (int) Math.ceil(Math.max(bottomRadius, topRadius)) + 1;
+        int extentX = (int) Math.ceil(Math.max(bottomRx, topRx)) + 1;
+        int extentZ = (int) Math.ceil(Math.max(bottomRz, topRz)) + 1;
         for (int layer = 0; layer < height; layer++) {
-            double radius = height == 1 ? bottomRadius : bottomRadius + (topRadius - bottomRadius) * layer / (height - 1.0);
-            double limit = sq(radius + 0.5);
-            for (int dx = -extent; dx <= extent; dx++) {
-                for (int dz = -extent; dz <= extent; dz++) {
-                    if (sq(dx) + sq(dz) > limit) {
+            double t = height == 1 ? 0 : layer / (height - 1.0);
+            double rx = bottomRx + (topRx - bottomRx) * t + 0.5;
+            double rz = bottomRz + (topRz - bottomRz) * t + 0.5;
+            for (int dx = -extentX; dx <= extentX; dx++) {
+                for (int dz = -extentZ; dz <= extentZ; dz++) {
+                    if (!inEllipse(dx, dz, rx, rz)) {
                         continue;
                     }
-                    boolean edge = sq(dx + 1) + sq(dz) > limit || sq(dx - 1) + sq(dz) > limit
-                        || sq(dx) + sq(dz + 1) > limit || sq(dx) + sq(dz - 1) > limit;
+                    boolean edge = !inEllipse(dx + 1, dz, rx, rz) || !inEllipse(dx - 1, dz, rx, rz)
+                        || !inEllipse(dx, dz + 1, rx, rz) || !inEllipse(dx, dz - 1, rx, rz);
                     if (!hollow || edge) {
                         result.add(new Pos(cx + dx, cy + layer, cz + dz));
                     }
@@ -57,6 +75,10 @@ final class Shapes {
             }
         }
         return result;
+    }
+
+    private static boolean inEllipse(int dx, int dz, double rx, double rz) {
+        return sq(dx / rx) + sq(dz / rz) <= 1;
     }
 
     /**
