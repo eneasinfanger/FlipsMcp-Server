@@ -164,7 +164,10 @@ final class DatapackTools implements ToolProvider {
                 + "biomes whose features cannot be put in one order (which stops the server from starting). The codecs "
                 + "are the ones of the running server, so they match its version. The result also lists what was NOT "
                 + "checked: kinds the game does not parse until they are loaded (loot tables, recipes, advancements) "
-                + "and keys that the parser skipped without an error. Use it before a restart.",
+                + "and keys that the parser skipped without an error. Use it before a restart. It cannot tell what the "
+                + "terrain will look like (land fraction, island size, mountain height): to check that, restart with the "
+                + "pack, create a small throwaway world that uses it, survey it with get_surface_map, get_heights, "
+                + "get_biomes or render_biomes, and delete the world again.",
                 schema("{\"type\":\"object\",\"properties\":{\"pack\":{\"type\":\"string\"}},\"required\":[\"pack\"]}"),
                 this::validate),
             new McpTool("delete_datapack", "Disables and deletes a datapack that these tools wrote. Refused while the "
