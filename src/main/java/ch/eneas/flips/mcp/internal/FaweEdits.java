@@ -15,6 +15,7 @@ import com.sk89q.worldedit.world.World;
 import org.bukkit.Bukkit;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * What the FastAsyncWorldEdit tools have in common. Only load this class if the plugin is installed.
@@ -112,6 +113,13 @@ final class FaweEdits {
     }
 
     String edit(World world, String verb, Options options, Edit edit) {
+        return edit(world, verb, options, edit, () -> "");
+    }
+
+    /**
+     * @param note text for the result that is read after the edit ran, such as a count the edit worked out
+     */
+    String edit(World world, String verb, Options options, Edit edit, Supplier<String> note) {
         EditSession session = WorldEdit.getInstance().newEditSessionBuilder()
             .world(world)
             .maxBlocks(maxBlocks)
@@ -134,7 +142,7 @@ final class FaweEdits {
                 history.push(verb + " " + changed + " blocks in " + world.getName(), () -> revert(world, session));
             }
         }
-        return verb + " " + changed + " blocks in " + world.getName() + connect(world, options.connectBox())
+        return verb + " " + changed + " blocks in " + world.getName() + note.get() + connect(world, options.connectBox())
             + ". Use undo to revert.";
     }
 

@@ -1,6 +1,7 @@
 package ch.eneas.flips.mcp.internal;
 
 import com.google.gson.JsonObject;
+import com.fastasyncworldedit.core.registry.state.PropertyKey;
 import com.google.gson.JsonParser;
 import com.sk89q.worldedit.function.mask.BlockTypeMask;
 import com.sk89q.worldedit.function.mask.Mask;
@@ -72,14 +73,19 @@ final class TerrainTools implements ToolProvider {
                     },"required":["world","x1","z1","x2","z2","pattern"]}""".formatted(AREA, MASK_DESCRIPTION))),
                 this::replaceSurface),
             new McpTool("clear_trees", "Removes the logs, leaves and vines inside a box with air, which clears whole "
-                + "trees if the box contains them. Wooden parts of buildings inside the box are removed too. At most "
-                + "the FAWE block limit. Can be undone with undo.",
+                + "trees if the box contains them. Wooden parts of buildings inside the box are removed too. With "
+                + "whole_trees every tree that has a log inside the box is removed completely, with the branches, "
+                + "leaves and vines that reach out of the box (up to " + Trees.MARGIN_XZ + " blocks sideways and "
+                + Trees.MARGIN_Y + " up or down), and trees that only have leaves or branches in the box stay. Logs of "
+                + "a building that touch a tree go with it. The result says how many trees were removed. At most the "
+                + "FAWE block limit. Can be undone with undo.",
                 schema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},
                       "x1":{"type":"integer"},"y1":{"type":"integer"},"z1":{"type":"integer"},
                       "x2":{"type":"integer"},"y2":{"type":"integer"},"z2":{"type":"integer"},
-                      "vines":{"type":"boolean","description":"Also remove vines, default true"}
+                      "vines":{"type":"boolean","description":"Also remove vines, default true"},
+                      "whole_trees":{"type":"boolean","description":"Remove complete trees whose trunk is in the box instead of everything in the box, default false"}
                     },"required":["world","x1","y1","z1","x2","y2","z2"]}"""), this::clearTrees),
             new McpTool("feather_terrain", "Blends the terrain around a flat platform into the platform's edge height, "
                 + "replacing a hand-built slope. The rectangle (x1, z1, x2, z2) is the platform and stays as it is. "
@@ -165,6 +171,9 @@ final class TerrainTools implements ToolProvider {
         Box box = FaweEdits.box(args);
         boolean vines = args.bool("vines", true);
         edits.checkVolume(box.volume());
+        if (args.bool("whole_trees", false)) {
+            return clearWholeTrees(world, box, vines);
+        }
         Region region = FaweEdits.region(world, box);
         return edits.edit(world, "Cleared", (session, context) -> {
             List<BlockType> types = BlockType.REGISTRY.values().stream()
@@ -179,6 +188,33 @@ final class TerrainTools implements ToolProvider {
             return session.replaceBlocks(region, new BlockTypeMask(session, types),
                 new BlockPattern(BlockTypes.AIR.getDefaultState()));
         });
+    }
+
+    private String clearWholeTrees(World world, Box box, boolean vines) {
+        int[] trees = {0};
+        return edits.edit(world, "Cleared", FaweEdits.Options.NONE, (session, context) -> {
+            Trees.Grid grid = new Trees.Grid() {
+                @Override
+                public Trees.Kind kind(int x, int y, int z) {
+                    return Trees.kindOf(session.getBlock(BlockVector3.at(x, y, z)).getBlockType().id(), vines);
+                }
+
+                @Override
+                public int leafDistance(int x, int y, int z) {
+                    Integer distance = session.getBlock(BlockVector3.at(x, y, z)).getState(PropertyKey.DISTANCE);
+                    return distance == null ? 0 : distance;
+                }
+            };
+            Trees.Result found = Trees.find(box, grid, edits.maxBlocks());
+            trees[0] = found.trees();
+            int changed = 0;
+            for (Pos p : found.blocks()) {
+                if (session.setBlock(p.x(), p.y(), p.z(), BlockTypes.AIR.getDefaultState())) {
+                    changed++;
+                }
+            }
+            return changed;
+        }, () -> ", " + trees[0] + " trees");
     }
 
     private String feather(Args args) {
