@@ -7,7 +7,9 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Pictures of the world, so that a client that can look at images can judge a build, not only read about it.
@@ -43,6 +45,19 @@ final class RenderTools implements ToolProvider {
                       "step":{"type":"integer","minimum":1,"maximum":64,"description":"Distance between sampled columns, default 1. Use it for an overview of a large area"},
                       "scale":{"type":"integer","minimum":1,"maximum":16,"description":"Pixels per sampled column, default as large as fits"}
                     },"required":["world","x1","z1","x2","z2"]}"""), this::topDown),
+            McpTool.image("render_biomes", "Renders a top-down overview of the biomes of an area: every sampled column "
+                + "has the color of its biome, with slopes shaded, and the text lists which color is which biome. Use "
+                + "'step' to sample every n-th column. At most " + MAX_CELLS + " sampled columns, at most " + MAX_PIXELS
+                + " pixels wide, and a call may touch only max-chunks-per-call chunks. Chunks that are not generated "
+                + "are dark grey, nothing is generated.",
+                schema("""
+                    {"type":"object","properties":{
+                      "world":{"type":"string"},
+                      "x1":{"type":"integer"},"z1":{"type":"integer"},
+                      "x2":{"type":"integer"},"z2":{"type":"integer"},
+                      "step":{"type":"integer","minimum":1,"maximum":64,"description":"Distance between sampled columns, default 1"},
+                      "scale":{"type":"integer","minimum":1,"maximum":16,"description":"Pixels per sampled column, default as large as fits"}
+                    },"required":["world","x1","z1","x2","z2"]}"""), this::biomes),
             McpTool.image("render_section", "Renders a vertical cross-section as a picture, in the colors of a map "
                 + "item: the plane x=<at> (z goes left to right) or z=<at> (x goes left to right) between two "
                 + "heights. Air is light blue, chunks that are not generated are dark grey. At most "
@@ -113,6 +128,54 @@ final class RenderTools implements ToolProvider {
                 + " from left to right, z=" + minZ + ".." + maxZ + " from top (north) to bottom, "
                 + (step > 1 ? "one column every " + step + " blocks, " + scale + " pixels per column."
                     : scale + " pixels per block."), PngImage.encode(colors, cols, rows, scale));
+        });
+    }
+
+    private McpTool.ImageResult biomes(Args args) {
+        int minX = Math.min(args.integer("x1"), args.integer("x2"));
+        int maxX = Math.max(args.integer("x1"), args.integer("x2"));
+        int minZ = Math.min(args.integer("z1"), args.integer("z2"));
+        int maxZ = Math.max(args.integer("z1"), args.integer("z2"));
+        int step = args.integer("step", 1);
+        if (step < 1 || step > 64) {
+            throw new IllegalArgumentException("'step' must be between 1 and 64");
+        }
+        int cols = (maxX - minX) / step + 1;
+        int rows = (maxZ - minZ) / step + 1;
+        checkSize(cols, rows);
+        int scale = scale(args, cols);
+        Set<Long> needed = chunks.columns(minX, minZ - step, maxX, maxZ, step);
+        return chunks.read(args.string("world"), needed, false, (world, loaded) -> {
+            int[] colors = new int[cols * rows];
+            int[] heights = new int[(rows + 1) * cols];
+            Map<String, Integer> legend = new TreeMap<>();
+            for (int row = -1; row < rows; row++) {
+                for (int col = 0; col < cols; col++) {
+                    int x = minX + col * step;
+                    int z = minZ + row * step;
+                    int color = UNGENERATED;
+                    int height = world.getMinHeight();
+                    if (loaded.test(ChunkAreas.key(x >> 4, z >> 4))) {
+                        height = world.getHighestBlockYAt(x, z, HeightMap.WORLD_SURFACE);
+                        String biome = world.getBiome(x, height, z).getKey().toString();
+                        color = BiomeColors.of(biome);
+                        if (row >= 0) {
+                            legend.merge(biome, 1, Integer::sum);
+                            color = PngImage.shade(color, PngImage.slope(height, heights[row * cols + col]));
+                        }
+                    }
+                    heights[(row + 1) * cols + col] = height;
+                    if (row >= 0) {
+                        colors[row * cols + col] = color;
+                    }
+                }
+            }
+            StringBuilder text = new StringBuilder("Biomes of " + world.getName() + ": x=" + minX + ".." + maxX
+                + " from left to right, z=" + minZ + ".." + maxZ + " from top (north) to bottom, one column every "
+                + step + " blocks, " + scale + " pixels per column. Legend (color, biome, sampled columns):");
+            legend.forEach((biome, count) -> text.append(String.format("%n#%06X %s %d", BiomeColors.of(biome), biome,
+                count)));
+            return new McpTool.ImageResult(text.toString(), PngImage.encode(colors, cols, rows, scale));
         });
     }
 
