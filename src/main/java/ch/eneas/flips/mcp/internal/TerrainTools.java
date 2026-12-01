@@ -2,6 +2,7 @@ package ch.eneas.flips.mcp.internal;
 
 import com.google.gson.JsonObject;
 import com.fastasyncworldedit.core.registry.state.PropertyKey;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.sk89q.worldedit.function.mask.BlockTypeMask;
 import com.sk89q.worldedit.function.mask.Mask;
@@ -17,13 +18,17 @@ import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.world.World;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Terrain tools backed by FastAsyncWorldEdit. Only load this class if the plugin is installed.
  */
 final class TerrainTools implements ToolProvider {
     private static final long MAX_COLUMNS = 250_000;
+    private static final int MAX_PATH_POINTS = 256;
+    private static final int MAX_PATH_WIDTH = 33;
     private static final String MASK_DESCRIPTION = "Optional. Only blocks matching this mask count as terrain, "
         + "for example 'grass_block,dirt,stone,snow_block' so trees are ignored";
     private static final String AREA = """
@@ -72,6 +77,27 @@ final class TerrainTools implements ToolProvider {
                       "terrain":{"type":"string","description":"%s"}
                     },"required":["world","x1","z1","x2","z2","pattern"]}""".formatted(AREA, MASK_DESCRIPTION))),
                 this::replaceSurface),
+            new McpTool("paint_path", "Paints a road or path that follows the terrain: a pattern on the surface of "
+                + "every column within half the width of a line through the points (x, z), or of a smooth curve through "
+                + "them with 'smooth'. The surface of a column is its highest block that matches 'terrain' (by default "
+                + "any solid block), so use 'terrain' to ignore trees. It does not build stairs or slabs, so steep "
+                + "sections stay as steep as the ground. 'where' limits the painting to blocks that match a mask. At "
+                + "most " + MAX_COLUMNS + " columns and " + MAX_PATH_POINTS + " points. Can be undone with undo.",
+                FaweEdits.withWhere(schema("""
+                    {"type":"object","properties":{
+                      "world":{"type":"string"},
+                      "points":{"type":"array","minItems":1,"maxItems":%d,"items":{"type":"object","properties":{
+                        "x":{"type":"integer"},"z":{"type":"integer"}},"required":["x","z"]}},
+                      "width":{"type":"integer","minimum":1,"maximum":%d,"description":"Width in blocks, default 3"},
+                      "pattern":{"type":"string","description":"A WorldEdit pattern like 'dirt_path' or '70%%gravel,30%%coarse_dirt'"},
+                      "smooth":{"type":"boolean","description":"A curve through the points instead of straight lines, default false"},
+                      "depth":{"type":"integer","minimum":1,"maximum":8,"description":"How many blocks to replace from the surface down, default 1"},
+                      "terrain":{"type":"string","description":"%s"},
+                      "skip_water":{"type":"boolean","description":"Leave columns alone whose surface is under water, default false"},
+                      "y1":{"type":"integer","description":"Lowest y that counts, default the bottom of the world"},
+                      "y2":{"type":"integer","description":"Highest y that counts, default the top of the world"}
+                    },"required":["world","points","pattern"]}""".formatted(MAX_PATH_POINTS, MAX_PATH_WIDTH,
+                    MASK_DESCRIPTION))), this::paintPath),
             new McpTool("clear_trees", "Removes the logs, leaves and vines inside a box with air, which clears whole "
                 + "trees if the box contains them. Wooden parts of buildings inside the box are removed too. With "
                 + "whole_trees every tree that has a log inside the box is removed completely, with the branches, "
@@ -159,6 +185,54 @@ final class TerrainTools implements ToolProvider {
                         if (session.setBlock(x, y, z, p)) {
                             changed++;
                         }
+                    }
+                }
+            }
+            return changed;
+        });
+    }
+
+    private String paintPath(Args args) {
+        World world = edits.world(args.string("world"));
+        String pattern = args.string("pattern");
+        String terrain = args.string("terrain", null);
+        int width = args.integer("width", 3);
+        int depth = args.integer("depth", 1);
+        boolean skipWater = args.bool("skip_water", false);
+        if (width < 1 || width > MAX_PATH_WIDTH || depth < 1 || depth > 8) {
+            throw new IllegalArgumentException("'width' must be between 1 and " + MAX_PATH_WIDTH
+                + " and 'depth' between 1 and 8");
+        }
+        List<PathColumns.Point> points = new ArrayList<>();
+        for (JsonElement e : args.array("points")) {
+            Args point = Args.of(e);
+            points.add(new PathColumns.Point(point.integer("x"), point.integer("z")));
+        }
+        if (points.isEmpty() || points.size() > MAX_PATH_POINTS) {
+            throw new IllegalArgumentException("'points' needs 1 to " + MAX_PATH_POINTS + " entries");
+        }
+        Set<PathColumns.Column> columns = PathColumns.cover(points, width, args.bool("smooth", false), MAX_COLUMNS);
+        int minY = args.integer("y1", world.getMinY());
+        int maxY = args.integer("y2", world.getMaxY());
+        int lowest = Math.min(minY, maxY);
+        int highest = Math.max(minY, maxY);
+        return edits.edit(world, "Painted a path of", FaweEdits.whereOnly(args), (session, context) -> {
+            Pattern p = FaweEdits.pattern(pattern, context);
+            Mask surface = terrain == null ? null : FaweEdits.mask(terrain, context);
+            int changed = 0;
+            for (PathColumns.Column c : columns) {
+                int top = surface == null ? session.getHighestTerrainBlock(c.x(), c.z(), lowest, highest)
+                    : session.getHighestTerrainBlock(c.x(), c.z(), lowest, highest, surface);
+                if (session.getBlock(BlockVector3.at(c.x(), top, c.z())).getBlockType().getMaterial().isAir()) {
+                    continue;
+                }
+                if (skipWater && top < highest
+                    && session.getBlock(BlockVector3.at(c.x(), top + 1, c.z())).getBlockType() == BlockTypes.WATER) {
+                    continue;
+                }
+                for (int y = top; y > top - depth && y >= lowest; y--) {
+                    if (session.setBlock(c.x(), y, c.z(), p)) {
+                        changed++;
                     }
                 }
             }
