@@ -85,7 +85,8 @@ record CommandPolicy(List<String> whitelist, List<String> blacklist, List<String
             return Decision.deny("The command '" + label + "' is blacklisted");
         }
         if (known.stream().noneMatch(n -> whitelist.stream().anyMatch(p -> matches(p, n)))) {
-            return Decision.deny("The command '" + label + "' is not whitelisted");
+            return Decision.deny("The command '" + label + "' is not whitelisted. The server owner can allow it with an entry in "
+                + "commands.whitelist of the FlipsMcp config.yml");
         }
         String blocked;
         try {

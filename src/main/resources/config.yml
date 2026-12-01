@@ -32,6 +32,8 @@ commands:
   #   'place'  a command in every namespace.
   # '*' allows everything, do not use it. The namespaces of a command show in its tab completion, for example
   # '/minecraft:place'.
+  # To let an AI client pre-generate chunks with the Chunky plugin before it surveys a large area, add 'chunky:*' below
+  # (the config is read when the server starts).
   whitelist:
     - 'minecraft:*'
   # Commands that may never be run, even if they are whitelisted. A name without a namespace covers every namespace, so
