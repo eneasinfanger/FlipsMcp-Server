@@ -27,6 +27,7 @@ final class InspectTools implements ToolProvider {
     private static final long MAX_CELLS = 16384;
     private static final long MAX_DETAIL_BLOCKS = 32768;
     private static final long MAX_COUNTED_BLOCKS = 500_000;
+    private static final long MAX_LINTED_BLOCKS = 262_144;
     private static final long MAX_LIGHT_BLOCKS = 200_000;
     private static final int MAX_VALIDATED = 100;
     private static final int MAX_EXAMPLES = 15;
@@ -95,7 +96,7 @@ final class InspectTools implements ToolProvider {
             new McpTool("lint_region", "Checks a box for building mistakes without changing anything. It reports blocks "
                 + "the game would break (a cactus on sandstone, a torch without support, a lantern hanging from "
                 + "nothing), doors with a missing half, neighbouring trapdoors with different open states and groups "
-                + "of solid blocks that touch nothing outside the box (floating). At most " + MAX_DETAIL_BLOCKS + " blocks.",
+                + "of solid blocks that touch nothing outside the box (floating). At most " + MAX_LINTED_BLOCKS + " blocks.",
                 schema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},
@@ -180,9 +181,9 @@ final class InspectTools implements ToolProvider {
     private String lintRegion(Args args) {
         String worldName = args.string("world");
         Box box = box(args);
-        if (box.volume() > MAX_DETAIL_BLOCKS) {
+        if (box.volume() > MAX_LINTED_BLOCKS) {
             throw new IllegalArgumentException("The region has " + box.volume() + " blocks, the maximum is "
-                + MAX_DETAIL_BLOCKS + ". Check it in parts");
+                + MAX_LINTED_BLOCKS + ". Check it in parts");
         }
         return chunks.read(worldName, chunks.box(box), true, (world, loaded) -> {
             checkHeight(world, box);
