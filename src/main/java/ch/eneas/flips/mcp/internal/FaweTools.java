@@ -71,7 +71,8 @@ final class FaweTools implements ToolProvider {
                     .formatted(MASK_DESCRIPTION, PATTERN_DESCRIPTION)), this::replaceBlocks),
             new McpTool("make_shape", "Builds a sphere, a cylinder or a pyramid. For a sphere (x, y, z) is the center, "
                 + "for a cylinder the center of the bottom layer and the cylinder grows upwards by height, for a "
-                + "pyramid the center of the bottom layer and the radius is its number of layers. "
+                + "pyramid the center of the bottom layer and the radius is its number of layers. A hollow cylinder is only its "
+                + "wall, with no top and no bottom, so add them with fill if it must be closed. "
                 + "Can be undone with undo.",
                 editSchema("""
                     {"type":"object","properties":{

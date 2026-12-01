@@ -32,7 +32,9 @@ final class ShapeTools implements ToolProvider {
                 + "(x, y, z) is the center of an ellipsoid or a torus, the center of the base of a dome, a cone and a "
                 + "frustum, the center of the rim of a bowl, and the start of a line or a curve. A dome is the upper half of an "
                 + "ellipsoid, a bowl the lower half (a hull, a basin), and a hollow dome or bowl has no flat side. A hollow "
-                + "cone, frustum or cylinder has no top and no bottom. A cone is a "
+                + "cone, frustum or cylinder has no top and no bottom (a cylinder is only its walls), and a hollow "
+                + "tapered one is a stack of rings that touch only at their edges, so light shines through where the "
+                + "radius steps unless 'watertight' is set. A cone is a "
                 + "frustum with top_radius 0, a cylinder one with the same radius at both ends, and with radius_z and "
                 + "top_radius_z the layers are ellipses (an elliptic cylinder). A curve bends towards "
                 + "its control point. Can be undone with undo.",
@@ -57,6 +59,7 @@ final class ShapeTools implements ToolProvider {
                       "control_y":{"type":"integer"},"control_z":{"type":"integer"},
                       "thickness":{"type":"integer","minimum":0,"maximum":8,"description":"Line and curve, radius of the beam, default 0 for single blocks"},
                       "hollow":{"type":"boolean"},
+                      "watertight":{"type":"boolean","description":"Hollow frustum, also fill the ledges where the radius steps from one layer to the next, so light and water cannot pass between layers. The top and bottom stay open. Default false"},
                       "pattern":{"type":"string","description":"%s"}
                     },"required":["world","shape","x","y","z","pattern"]}""".formatted(PATTERN_DESCRIPTION))),
                 this::buildShape)
@@ -94,7 +97,7 @@ final class ShapeTools implements ToolProvider {
                 long widthX = 2L * Math.max(bottom, top) + 3;
                 long widthZ = 2L * Math.max(bottomZ, topZ) + 3;
                 checkBounds(widthX * widthZ * height, limit);
-                yield Shapes.frustum(x, y, z, bottom, bottomZ, top, topZ, height, hollow);
+                yield Shapes.frustum(x, y, z, bottom, bottomZ, top, topZ, height, hollow, args.bool("watertight", false));
             }
             case "torus" -> {
                 int major = radius(args, "major_radius");

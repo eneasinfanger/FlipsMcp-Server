@@ -54,13 +54,25 @@ final class Shapes {
      */
     static Set<Pos> frustum(int cx, int cy, int cz, double bottomRx, double bottomRz, double topRx, double topRz,
                             int height, boolean hollow) {
+        return frustum(cx, cy, cz, bottomRx, bottomRz, topRx, topRz, height, hollow, false);
+    }
+
+    /**
+     * Like the elliptic frustum. A hollow shell that is watertight also fills the blocks of a layer that the layer
+     * above or below does not cover, so no gap is left where the radius steps (the top and bottom stay open).
+     */
+    static Set<Pos> frustum(int cx, int cy, int cz, double bottomRx, double bottomRz, double topRx, double topRz,
+                            int height, boolean hollow, boolean watertight) {
         Set<Pos> result = new LinkedHashSet<>();
         int extentX = (int) Math.ceil(Math.max(bottomRx, topRx)) + 1;
         int extentZ = (int) Math.ceil(Math.max(bottomRz, topRz)) + 1;
         for (int layer = 0; layer < height; layer++) {
-            double t = height == 1 ? 0 : layer / (height - 1.0);
-            double rx = bottomRx + (topRx - bottomRx) * t + 0.5;
-            double rz = bottomRz + (topRz - bottomRz) * t + 0.5;
+            double rx = layerRadius(bottomRx, topRx, layer, height);
+            double rz = layerRadius(bottomRz, topRz, layer, height);
+            double aboveRx = layerRadius(bottomRx, topRx, layer + 1, height);
+            double aboveRz = layerRadius(bottomRz, topRz, layer + 1, height);
+            double belowRx = layerRadius(bottomRx, topRx, layer - 1, height);
+            double belowRz = layerRadius(bottomRz, topRz, layer - 1, height);
             for (int dx = -extentX; dx <= extentX; dx++) {
                 for (int dz = -extentZ; dz <= extentZ; dz++) {
                     if (!inEllipse(dx, dz, rx, rz)) {
@@ -68,13 +80,21 @@ final class Shapes {
                     }
                     boolean edge = !inEllipse(dx + 1, dz, rx, rz) || !inEllipse(dx - 1, dz, rx, rz)
                         || !inEllipse(dx, dz + 1, rx, rz) || !inEllipse(dx, dz - 1, rx, rz);
-                    if (!hollow || edge) {
+                    boolean ledge = watertight
+                        && (layer < height - 1 && !inEllipse(dx, dz, aboveRx, aboveRz)
+                        || layer > 0 && !inEllipse(dx, dz, belowRx, belowRz));
+                    if (!hollow || edge || ledge) {
                         result.add(new Pos(cx + dx, cy + layer, cz + dz));
                     }
                 }
             }
         }
         return result;
+    }
+
+    private static double layerRadius(double bottom, double top, int layer, int height) {
+        double t = height == 1 ? 0 : layer / (height - 1.0);
+        return bottom + (top - bottom) * t + 0.5;
     }
 
     private static boolean inEllipse(int dx, int dz, double rx, double rz) {

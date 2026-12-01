@@ -75,6 +75,36 @@ class ShapesTest {
     }
 
     @Test
+    void frustum_whenHollowAndTaperedWithoutWatertight_thenLedgeBetweenLayersIsOpen() {
+        // arrange
+        int height = 3;
+        // act
+        Set<Pos> shell = Shapes.frustum(0, 0, 0, 10, 10, 2, 2, height, true, false);
+        // assert
+        assertThat(shell).doesNotContain(new Pos(8, 0, 0));
+    }
+
+    @Test
+    void frustum_whenHollowAndTaperedWithWatertight_thenLedgeBetweenLayersIsFilled() {
+        // arrange
+        int height = 3;
+        // act
+        Set<Pos> shell = Shapes.frustum(0, 0, 0, 10, 10, 2, 2, height, true, true);
+        // assert
+        assertThat(shell).contains(new Pos(8, 0, 0)).doesNotContain(new Pos(0, 0, 0), new Pos(0, 1, 0));
+    }
+
+    @Test
+    void frustum_whenWatertightCylinder_thenSameAsHollowCylinder() {
+        // arrange
+        int height = 4;
+        // act
+        Set<Pos> watertight = Shapes.frustum(0, 0, 0, 5, 5, 5, 5, height, true, true);
+        // assert
+        assertThat(watertight).isEqualTo(Shapes.frustum(0, 0, 0, 5, 5, height, true));
+    }
+
+    @Test
     void torus_whenAroundY_thenHasAHoleInTheMiddle() {
         // arrange
         double major = 6;
