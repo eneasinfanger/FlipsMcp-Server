@@ -47,17 +47,18 @@ public class McpService implements Service {
         authenticator = new Authenticator(config.token(), config.allowedOrigins());
 
         MainThread mainThread = new MainThread(plugin, config.mainThreadTimeout());
+        Chunks chunks = new Chunks(mainThread, config.maxChunksPerCall(), config.chunkLoadTimeout());
         UndoHistory history = new UndoHistory(config.undoHistory());
         WorldTools worldTools = new WorldTools(mainThread,
             new WorldRegistry(plugin.getDataFolder().toPath().resolve("worlds.json")));
         worldTools.loadWorlds(logger);
         List<McpTool> tools = new ArrayList<>(new BlockTools(mainThread, config, history).tools());
         tools.addAll(worldTools.tools());
-        tools.addAll(new InspectTools(mainThread).tools());
+        tools.addAll(new InspectTools(mainThread, chunks).tools());
         tools.addAll(new HistoryTools(history, config.undoHistory()).tools());
         CommandPolicy policy = config.commandPolicy();
-        tools.addAll(new RenderTools(mainThread).tools());
-        tools.addAll(new SearchTools(mainThread, config.maxStructureBlocks()).tools());
+        tools.addAll(new RenderTools(chunks).tools());
+        tools.addAll(new SearchTools(chunks, config.maxStructureBlocks()).tools());
         tools.addAll(new StructureTools(mainThread, logger).tools());
         tools.addAll(new ContainerTools(mainThread).tools());
         tools.addAll(new DatapackTools(mainThread, policy, config.maxStructureBlocks(), CodecValidator.create(logger)).tools());

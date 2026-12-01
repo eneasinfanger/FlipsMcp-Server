@@ -3,11 +3,9 @@ package ch.eneas.flips.mcp.internal;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.HeightMap;
 import org.bukkit.Material;
-import org.bukkit.World;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -24,11 +22,11 @@ final class SearchTools implements ToolProvider {
     private static final int MAX_LIMIT = 2000;
     private static final long MAX_CELLS = 16384;
 
-    private final MainThread mainThread;
+    private final Chunks chunks;
     private final long maxScanBlocks;
 
-    SearchTools(MainThread mainThread, long maxScanBlocks) {
-        this.mainThread = mainThread;
+    SearchTools(Chunks chunks, long maxScanBlocks) {
+        this.chunks = chunks;
         this.maxScanBlocks = maxScanBlocks;
     }
 
@@ -86,8 +84,7 @@ final class SearchTools implements ToolProvider {
             }
             wanted.add(material);
         }
-        return mainThread.call(() -> {
-            World world = world(args.string("world"));
+        return chunks.read(args.string("world"), chunks.box(box), false, (world, loaded) -> {
             if (box.minY() < world.getMinHeight() || box.maxY() >= world.getMaxHeight()) {
                 throw new IllegalArgumentException("The box is outside the world height " + world.getMinHeight()
                     + ".." + (world.getMaxHeight() - 1));
@@ -97,7 +94,7 @@ final class SearchTools implements ToolProvider {
             int skipped = 0;
             for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++) {
                 for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) {
-                    if (!world.isChunkGenerated(cx, cz)) {
+                    if (!loaded.test(ChunkAreas.key(cx, cz))) {
                         skipped++;
                         continue;
                     }
@@ -144,24 +141,14 @@ final class SearchTools implements ToolProvider {
                 + ", use a larger 'step' or a smaller area");
         }
         Integer fixedY = args.has("y") ? args.integer("y") : null;
-        return mainThread.call(() -> {
-            World world = world(args.string("world"));
-            return SurfaceMap.format("Biomes", x1, z1, x2, z2, step, false, (x, z) -> {
-                if (!world.isChunkGenerated(x >> 4, z >> 4)) {
+        return chunks.read(args.string("world"), chunks.columns(x1, z1, x2, z2, step), false, (world, loaded) ->
+            SurfaceMap.format("Biomes", x1, z1, x2, z2, step, false, (x, z) -> {
+                if (!loaded.test(ChunkAreas.key(x >> 4, z >> 4))) {
                     return null;
                 }
                 int y = fixedY != null ? fixedY : world.getHighestBlockYAt(x, z, HeightMap.WORLD_SURFACE);
                 return new SurfaceMap.Column(world.getBiome(x, y, z).getKey().toString(), y);
-            });
-        });
-    }
-
-    private static World world(String name) {
-        World world = Bukkit.getWorld(name);
-        if (world == null) {
-            throw new IllegalArgumentException("Unknown world '" + name + "', use list_worlds");
-        }
-        return world;
+            }));
     }
 
     private static JsonObject schema(String json) {

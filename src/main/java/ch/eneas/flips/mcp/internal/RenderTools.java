@@ -2,9 +2,7 @@ package ch.eneas.flips.mcp.internal;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.bukkit.Bukkit;
 import org.bukkit.HeightMap;
-import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 
@@ -21,10 +19,10 @@ final class RenderTools implements ToolProvider {
     private static final int WATER = 0x3F76E4;
     private static final int UNKNOWN = 0x888888;
 
-    private final MainThread mainThread;
+    private final Chunks chunks;
 
-    RenderTools(MainThread mainThread) {
-        this.mainThread = mainThread;
+    RenderTools(Chunks chunks) {
+        this.chunks = chunks;
     }
 
     @Override
@@ -67,8 +65,7 @@ final class RenderTools implements ToolProvider {
         int rows = maxZ - minZ + 1;
         checkSize(cols, rows);
         int scale = scale(args, cols);
-        return mainThread.call(() -> {
-            World world = world(args.string("world"));
+        return chunks.read(args.string("world"), chunks.rectangle(minX, minZ - 1, maxX, maxZ), false, (world, loaded) -> {
             int[] colors = new int[cols * rows];
             int[] heights = new int[(rows + 1) * cols];
             for (int row = -1; row < rows; row++) {
@@ -77,7 +74,7 @@ final class RenderTools implements ToolProvider {
                     int z = minZ + row;
                     int color = UNGENERATED;
                     int height = world.getMinHeight();
-                    boolean known = world.isChunkGenerated(x >> 4, z >> 4);
+                    boolean known = loaded.test(ChunkAreas.key(x >> 4, z >> 4));
                     boolean water = false;
                     if (known) {
                         int y = world.getHighestBlockYAt(x, z, HeightMap.WORLD_SURFACE);
@@ -123,8 +120,11 @@ final class RenderTools implements ToolProvider {
         int rows = maxY - minY + 1;
         checkSize(cols, rows);
         int scale = scale(args, cols);
-        return mainThread.call(() -> {
-            World world = world(args.string("world"));
+        int lineX1 = plane.equals("z") ? from : at;
+        int lineZ1 = plane.equals("z") ? at : from;
+        int lineX2 = plane.equals("z") ? to : at;
+        int lineZ2 = plane.equals("z") ? at : to;
+        return chunks.read(args.string("world"), chunks.rectangle(lineX1, lineZ1, lineX2, lineZ2), false, (world, loaded) -> {
             if (minY < world.getMinHeight() || maxY >= world.getMaxHeight()) {
                 throw new IllegalArgumentException("The picture is outside the world height " + world.getMinHeight()
                     + ".." + (world.getMaxHeight() - 1));
@@ -133,7 +133,7 @@ final class RenderTools implements ToolProvider {
             for (int col = 0; col < cols; col++) {
                 int x = plane.equals("z") ? from + col : at;
                 int z = plane.equals("z") ? at : from + col;
-                boolean generated = world.isChunkGenerated(x >> 4, z >> 4);
+                boolean generated = loaded.test(ChunkAreas.key(x >> 4, z >> 4));
                 for (int row = 0; row < rows; row++) {
                     int y = maxY - row;
                     int color = UNGENERATED;
@@ -167,14 +167,6 @@ final class RenderTools implements ToolProvider {
         int fits = Math.max(1, MAX_PIXELS / cols);
         int wanted = args.integer("scale", Math.min(16, fits));
         return Math.max(1, Math.min(wanted, fits));
-    }
-
-    private static World world(String name) {
-        World world = Bukkit.getWorld(name);
-        if (world == null) {
-            throw new IllegalArgumentException("Unknown world '" + name + "', use list_worlds");
-        }
-        return world;
     }
 
     private static JsonObject schema(String json) {

@@ -15,6 +15,12 @@ fawe-max-blocks: 2000000
 undo-history: 20
 # Seconds a tool call waits for the main server thread.
 main-thread-timeout-seconds: 20
+# Maximum number of chunks a single read-only call (get_heights, get_surface_map, get_biomes, get_region, find_blocks,
+# the render tools and so on) may touch. The chunks are loaded without blocking the server, but loading thousands of
+# them still costs memory and time.
+max-chunks-per-call: 1024
+# Seconds a read-only call waits for its chunks to load or generate.
+chunk-load-timeout-seconds: 60
 
 # The run_command tool, which runs a command as the console. Anyone with the token above can run every command that is
 # whitelisted and not blacklisted here, so keep both lists as small as possible.

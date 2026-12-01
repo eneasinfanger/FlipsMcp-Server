@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 final class InspectTools implements ToolProvider {
@@ -35,9 +36,11 @@ final class InspectTools implements ToolProvider {
         + "block ignoring water, but including trees).";
 
     private final MainThread mainThread;
+    private final Chunks chunks;
 
-    InspectTools(MainThread mainThread) {
+    InspectTools(MainThread mainThread, Chunks chunks) {
         this.mainThread = mainThread;
+        this.chunks = chunks;
     }
 
     @Override
@@ -115,27 +118,27 @@ final class InspectTools implements ToolProvider {
 
     private String getHeights(Args args) {
         Area area = area(args);
-        return mainThread.call(() -> {
-            World world = world(area.world);
-            return HeightGrid.format(area.x1, area.z1, area.x2, area.z2, area.step, (x, z) ->
-                !area.generate && !world.isChunkGenerated(x >> 4, z >> 4)
-                    ? HeightGrid.SKIPPED : world.getHighestBlockYAt(x, z, area.map));
-        });
+        return chunks.read(area.world, columnChunks(area), area.generate, (world, loaded) ->
+            HeightGrid.format(area.x1, area.z1, area.x2, area.z2, area.step, (x, z) ->
+                !loaded.test(ChunkAreas.key(x >> 4, z >> 4))
+                    ? HeightGrid.SKIPPED : world.getHighestBlockYAt(x, z, area.map)));
     }
 
     private String getSurfaceMap(Args args) {
         Area area = area(args);
         boolean heights = args.bool("heights", false);
-        return mainThread.call(() -> {
-            World world = world(area.world);
-            return SurfaceMap.format(area.x1, area.z1, area.x2, area.z2, area.step, heights, (x, z) -> {
-                if (!area.generate && !world.isChunkGenerated(x >> 4, z >> 4)) {
+        return chunks.read(area.world, columnChunks(area), area.generate, (world, loaded) ->
+            SurfaceMap.format(area.x1, area.z1, area.x2, area.z2, area.step, heights, (x, z) -> {
+                if (!loaded.test(ChunkAreas.key(x >> 4, z >> 4))) {
                     return null;
                 }
                 int y = world.getHighestBlockYAt(x, z, area.map);
                 return new SurfaceMap.Column(world.getType(x, y, z).getKey().getKey(), y);
-            });
-        });
+            }));
+    }
+
+    private Set<Long> columnChunks(Area area) {
+        return chunks.columns(area.x1, area.z1, area.x2, area.z2, area.step);
     }
 
     private String getRegion(Args args) {
@@ -155,8 +158,7 @@ final class InspectTools implements ToolProvider {
             throw new IllegalArgumentException("The region has " + box.volume() + " blocks, the maximum for '" + format
                 + "' is " + limit + ". Read it in slices");
         }
-        return mainThread.call(() -> {
-            World world = world(worldName);
+        return chunks.read(worldName, chunks.box(box), true, (world, loaded) -> {
             checkHeight(world, box);
             return switch (format) {
                 case "layers" -> RegionDump.layers(box, (x, y, z) -> world.getBlockAt(x, y, z).getBlockData().getAsString(),
@@ -182,8 +184,7 @@ final class InspectTools implements ToolProvider {
             throw new IllegalArgumentException("The region has " + box.volume() + " blocks, the maximum is "
                 + MAX_DETAIL_BLOCKS + ". Check it in parts");
         }
-        return mainThread.call(() -> {
-            World world = world(worldName);
+        return chunks.read(worldName, chunks.box(box), true, (world, loaded) -> {
             checkHeight(world, box);
             Map<String, List<String>> findings = new LinkedHashMap<>();
             box.forEach((x, y, z) -> lint(world.getBlockAt(x, y, z), box, findings));
@@ -246,8 +247,7 @@ final class InspectTools implements ToolProvider {
             throw new IllegalArgumentException("The region has " + box.volume() + " blocks, the maximum is "
                 + MAX_LIGHT_BLOCKS + ". Check it in parts");
         }
-        return mainThread.call(() -> {
-            World world = world(worldName);
+        return chunks.read(worldName, chunks.box(box), true, (world, loaded) -> {
             checkHeight(world, box);
             List<String> spots = new ArrayList<>();
             int[] total = {0};
@@ -345,14 +345,6 @@ final class InspectTools implements ToolProvider {
             throw new IllegalArgumentException("Every entry of 'blocks' must be a string");
         }
         return e.getAsString();
-    }
-
-    private static World world(String name) {
-        World world = Bukkit.getWorld(name);
-        if (world == null) {
-            throw new IllegalArgumentException("Unknown world '" + name + "', use list_worlds");
-        }
-        return world;
     }
 
     private static JsonObject schema(String json) {
