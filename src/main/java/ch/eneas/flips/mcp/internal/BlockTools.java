@@ -317,6 +317,7 @@ final class BlockTools implements ToolProvider {
         private final World world;
         private final boolean physics;
         private final List<Change> changes = new ArrayList<>();
+        private int differing;
 
         private Edit(World world, boolean physics) {
             this.world = world;
@@ -325,7 +326,11 @@ final class BlockTools implements ToolProvider {
 
         void place(int x, int y, int z, BlockData data) {
             Block block = world.getBlockAt(x, y, z);
-            changes.add(new Change(x, y, z, block.getBlockData().getAsString()));
+            BlockData previous = block.getBlockData();
+            changes.add(new Change(x, y, z, previous.getAsString()));
+            if (!previous.equals(data)) {
+                differing++;
+            }
             block.setBlockData(data, physics);
         }
 
@@ -350,7 +355,7 @@ final class BlockTools implements ToolProvider {
             }
             String worldName = world.getName();
             history.push(verb + " " + placed + " blocks in " + worldName, () -> restore(worldName, changes));
-            return verb + " " + placed + " blocks in " + worldName + connected + ". Use undo to revert.";
+            return verb + " " + placed + " blocks in " + worldName + " (" + differing + " changed)" + connected + ". Use undo to revert.";
         }
     }
 }
