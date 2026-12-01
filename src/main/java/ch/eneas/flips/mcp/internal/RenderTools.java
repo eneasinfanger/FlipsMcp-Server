@@ -7,6 +7,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Pictures of the world, so that a client that can look at images can judge a build, not only read about it.
@@ -29,15 +30,18 @@ final class RenderTools implements ToolProvider {
     public List<McpTool> tools() {
         return List.of(
             McpTool.image("render_top_down", "Renders a top-down picture of an area in the colors of a map item, "
-                + "with slopes shaded and water darker where it is deeper. At most " + MAX_CELLS + " columns (256 by "
-                + "256), at most " + MAX_PIXELS + " pixels wide. Chunks that are not generated are dark grey, "
+                + "with slopes shaded and water darker where it is deeper. At most " + MAX_CELLS + " sampled columns "
+                + "(256 by 256), at most " + MAX_PIXELS + " pixels wide. Use 'step' to sample every n-th column, which "
+                + "covers 'step' times the length, but a call may still touch only max-chunks-per-call chunks (1024 by "
+                + "default). Chunks that are not generated are dark grey, "
                 + "nothing is generated.",
                 schema("""
                     {"type":"object","properties":{
                       "world":{"type":"string"},
                       "x1":{"type":"integer"},"z1":{"type":"integer"},
                       "x2":{"type":"integer"},"z2":{"type":"integer"},
-                      "scale":{"type":"integer","minimum":1,"maximum":16,"description":"Pixels per block, default as large as fits"}
+                      "step":{"type":"integer","minimum":1,"maximum":64,"description":"Distance between sampled columns, default 1. Use it for an overview of a large area"},
+                      "scale":{"type":"integer","minimum":1,"maximum":16,"description":"Pixels per sampled column, default as large as fits"}
                     },"required":["world","x1","z1","x2","z2"]}"""), this::topDown),
             McpTool.image("render_section", "Renders a vertical cross-section as a picture, in the colors of a map "
                 + "item: the plane x=<at> (z goes left to right) or z=<at> (x goes left to right) between two "
@@ -61,17 +65,22 @@ final class RenderTools implements ToolProvider {
         int maxX = Math.max(args.integer("x1"), args.integer("x2"));
         int minZ = Math.min(args.integer("z1"), args.integer("z2"));
         int maxZ = Math.max(args.integer("z1"), args.integer("z2"));
-        int cols = maxX - minX + 1;
-        int rows = maxZ - minZ + 1;
+        int step = args.integer("step", 1);
+        if (step < 1 || step > 64) {
+            throw new IllegalArgumentException("'step' must be between 1 and 64");
+        }
+        int cols = (maxX - minX) / step + 1;
+        int rows = (maxZ - minZ) / step + 1;
         checkSize(cols, rows);
         int scale = scale(args, cols);
-        return chunks.read(args.string("world"), chunks.rectangle(minX, minZ - 1, maxX, maxZ), false, (world, loaded) -> {
+        Set<Long> needed = chunks.columns(minX, minZ - step, maxX, maxZ, step);
+        return chunks.read(args.string("world"), needed, false, (world, loaded) -> {
             int[] colors = new int[cols * rows];
             int[] heights = new int[(rows + 1) * cols];
             for (int row = -1; row < rows; row++) {
                 for (int col = 0; col < cols; col++) {
-                    int x = minX + col;
-                    int z = minZ + row;
+                    int x = minX + col * step;
+                    int z = minZ + row * step;
                     int color = UNGENERATED;
                     int height = world.getMinHeight();
                     boolean known = loaded.test(ChunkAreas.key(x >> 4, z >> 4));
@@ -101,8 +110,9 @@ final class RenderTools implements ToolProvider {
                 }
             }
             return new McpTool.ImageResult("Top-down view of " + world.getName() + ": x=" + minX + ".." + maxX
-                + " from left to right, z=" + minZ + ".." + maxZ + " from top (north) to bottom, " + scale
-                + " pixels per block.", PngImage.encode(colors, cols, rows, scale));
+                + " from left to right, z=" + minZ + ".." + maxZ + " from top (north) to bottom, "
+                + (step > 1 ? "one column every " + step + " blocks, " + scale + " pixels per column."
+                    : scale + " pixels per block."), PngImage.encode(colors, cols, rows, scale));
         });
     }
 
