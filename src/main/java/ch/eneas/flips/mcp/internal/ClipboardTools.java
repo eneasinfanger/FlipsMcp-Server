@@ -123,9 +123,10 @@ final class ClipboardTools implements ToolProvider {
         }
         BlockVector3 step = BlockVector3.at(args.integer("step_x", 0), args.integer("step_y", 0),
             args.integer("step_z", 0));
-        long volume = holder.getClipboard().getRegion().getVolume() * repeat;
+        Clipboard clipboard = holder.getClipboards().getFirst();
+        long volume = clipboard.getRegion().getVolume() * repeat;
         edits.checkVolume(volume);
-        BlockVector3 size = holder.getClipboard().getDimensions();
+        BlockVector3 size = clipboard.getDimensions();
         int reach = Math.max(size.x(), Math.max(size.y(), size.z()));
         BlockVector3 last = position.add(step.multiply(repeat - 1));
         Box pasteBox = Box.of(Math.min(position.x(), last.x()) - reach, Math.min(position.y(), last.y()) - reach,
@@ -170,7 +171,7 @@ final class ClipboardTools implements ToolProvider {
             }
             StringBuilder out = new StringBuilder();
             clipboards.forEach((name, holder) -> {
-                Clipboard c = holder.getClipboard();
+                Clipboard c = holder.getClipboards().getFirst();
                 BlockVector3 size = c.getDimensions();
                 out.append(name).append(": ").append(size.x()).append("x").append(size.y()).append("x").append(size.z())
                     .append(", origin ").append(describe(c.getOrigin())).append('\n');

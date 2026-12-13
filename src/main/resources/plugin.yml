@@ -1,6 +1,6 @@
 name: FlipsMcp
 version: '1.0-SNAPSHOT'
 main: ch.eneas.flips.mcp.FlipsMcpPlugin
-api-version: '1.21.10'
+api-version: '26.3'
 depend: [FlipsHttp]
 softdepend: [FastAsyncWorldEdit]

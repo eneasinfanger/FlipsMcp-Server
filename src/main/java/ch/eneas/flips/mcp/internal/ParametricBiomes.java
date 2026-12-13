@@ -1,7 +1,8 @@
 package ch.eneas.flips.mcp.internal;
 
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Registry;
 import org.bukkit.block.Biome;
 import org.bukkit.generator.BiomeProvider;
 import org.bukkit.generator.WorldInfo;
@@ -46,7 +47,7 @@ final class ParametricBiomes extends BiomeProvider {
 
     private static Biome lookup(String name) {
         NamespacedKey key = NamespacedKey.fromString(name.contains(":") ? name : "minecraft:" + name);
-        Biome biome = key == null ? null : Registry.BIOME.get(key);
+        Biome biome = key == null ? null : RegistryAccess.registryAccess().getRegistry(RegistryKey.BIOME).get(key);
         if (biome == null) {
             throw new IllegalArgumentException("Unknown biome '" + name + "'");
         }

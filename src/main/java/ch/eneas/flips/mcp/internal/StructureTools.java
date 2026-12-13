@@ -2,11 +2,12 @@ package ch.eneas.flips.mcp.internal;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Registry;
 import org.bukkit.World;
 import org.bukkit.command.CommandException;
 import org.bukkit.command.CommandSender;
@@ -122,7 +123,7 @@ final class StructureTools implements ToolProvider {
         int radius = Math.max(1, Math.min(MAX_LOCATE_RADIUS, args.integer("radius", 8)));
         return mainThread.call(() -> {
             World world = world(args.string("world"));
-            Structure structure = Registry.STRUCTURE.get(key);
+            Structure structure = RegistryAccess.registryAccess().getRegistry(RegistryKey.STRUCTURE).get(key);
             if (structure == null) {
                 throw new IllegalArgumentException("Unknown structure '" + key + "'");
             }

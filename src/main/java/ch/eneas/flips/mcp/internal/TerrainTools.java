@@ -6,8 +6,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.sk89q.worldedit.function.mask.BlockTypeMask;
 import com.sk89q.worldedit.function.mask.Mask;
-import com.sk89q.worldedit.function.pattern.BlockPattern;
 import com.sk89q.worldedit.function.pattern.Pattern;
+import com.sk89q.worldedit.registry.state.Property;
+import com.sk89q.worldedit.world.block.BlockState;
 import com.sk89q.worldedit.world.block.BlockType;
 import com.sk89q.worldedit.world.block.BlockTypes;
 import com.sk89q.worldedit.math.BlockVector3;
@@ -260,7 +261,7 @@ final class TerrainTools implements ToolProvider {
                 })
                 .toList();
             return session.replaceBlocks(region, new BlockTypeMask(session, types),
-                new BlockPattern(BlockTypes.AIR.getDefaultState()));
+                BlockTypes.AIR.getDefaultState());
         });
     }
 
@@ -275,8 +276,9 @@ final class TerrainTools implements ToolProvider {
 
                 @Override
                 public int leafDistance(int x, int y, int z) {
-                    Integer distance = session.getBlock(BlockVector3.at(x, y, z)).getState(PropertyKey.DISTANCE);
-                    return distance == null ? 0 : distance;
+                    BlockState block = session.getBlock(BlockVector3.at(x, y, z));
+                    Property<Integer> distance = block.getBlockType().getProperty(PropertyKey.DISTANCE);
+                    return distance == null ? 0 : block.getState(distance);
                 }
             };
             Trees.Result found = Trees.find(box, grid, edits.maxBlocks());
