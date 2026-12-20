@@ -12,7 +12,6 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.slf4j.Logger;
 
 import java.security.SecureRandom;
-import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -47,28 +46,15 @@ public class McpService implements Service {
         authenticator = new Authenticator(config.token(), config.allowedOrigins());
 
         MainThread mainThread = new MainThread(plugin, config.mainThreadTimeout());
-        Chunks chunks = new Chunks(mainThread, config.maxChunksPerCall(), config.chunkLoadTimeout());
-        UndoHistory history = new UndoHistory(config.undoHistory());
         WorldTools worldTools = new WorldTools(mainThread,
             new WorldRegistry(plugin.getDataFolder().toPath().resolve("worlds.json")));
         worldTools.loadWorlds(logger);
-        List<McpTool> tools = new ArrayList<>(new BlockTools(mainThread, config, history).tools());
-        tools.addAll(worldTools.tools());
-        tools.addAll(new InspectTools(mainThread, chunks).tools());
-        tools.addAll(new HistoryTools(history, config.undoHistory()).tools());
-        CommandPolicy policy = config.commandPolicy();
-        tools.addAll(new RenderTools(chunks).tools());
-        tools.addAll(new SearchTools(chunks, config.maxStructureBlocks()).tools());
-        tools.addAll(new StructureTools(mainThread, logger).tools());
-        tools.addAll(new ContainerTools(mainThread).tools());
-        tools.addAll(new DatapackTools(mainThread, policy, config.maxStructureBlocks(), CodecValidator.create(logger)).tools());
-        if (config.commandsEnabled()) {
-            tools.addAll(new CommandTools(mainThread, policy, logger).tools());
-        } else {
+        boolean fawe = Bukkit.getPluginManager().isPluginEnabled(FAWE);
+        List<McpTool> tools = ToolCatalog.build(mainThread, config, worldTools, logger, CodecValidator.create(logger), fawe);
+        if (!config.commandsEnabled()) {
             logger.info("The command tool is disabled in the config");
         }
-        if (Bukkit.getPluginManager().isPluginEnabled(FAWE)) {
-            tools.addAll(FaweBundle.tools(mainThread, config, history));
+        if (fawe) {
             logger.info("FastAsyncWorldEdit found, its tools are available");
         }
         protocol = new McpProtocol("FlipsMcp", plugin.getPluginMeta().getVersion(), tools, logger);

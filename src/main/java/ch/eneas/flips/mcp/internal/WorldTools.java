@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 final class WorldTools implements ToolProvider {
+    private static final long SHUTDOWN_DELAY_TICKS = 20;
     private static final Pattern NAME = Pattern.compile("[a-z0-9_]{1,32}");
     private static final Set<String> GENERATORS = Set.of("vanilla", "parametric");
     private static final Set<String> ENVIRONMENTS = Set.of("normal", "nether", "the_end");
@@ -110,6 +111,10 @@ final class WorldTools implements ToolProvider {
                 + "want to lose, and before a restart. Without 'world' it saves every loaded world. It can take "
                 + "seconds on a large world.",
                 schema("{\"type\":\"object\",\"properties\":{\"world\":{\"type\":\"string\"}}}"), this::saveWorld),
+            new McpTool("shutdown_server", "Saves and stops the server, like /stop. The answer comes before the server "
+                + "goes down, so the connection is lost right afterwards. The server only comes back if something "
+                + "starts it again, e.g. the start_server tool of the bridge.",
+                schema("{\"type\":\"object\",\"properties\":{}}"), this::shutdownServer),
             new McpTool("teleport_player", "Teleports an online player. Without y the player is placed on the highest block.",
                 schema("""
                     {"type":"object","properties":{
@@ -207,6 +212,11 @@ final class WorldTools implements ToolProvider {
             return "Saved " + worlds.size() + " world(s) in " + (System.nanoTime() - start) / 1_000_000 + " ms: "
                 + worlds.stream().map(World::getName).collect(Collectors.joining(", "));
         });
+    }
+
+    private String shutdownServer(Args args) {
+        Bukkit.getScheduler().runTaskLater(mainThread.plugin(), Bukkit::shutdown, SHUTDOWN_DELAY_TICKS);
+        return "The server stops in a second";
     }
 
     private static World world(String name) {

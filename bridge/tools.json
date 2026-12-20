@@ -1,0 +1,2589 @@
+[
+  {
+    "name": "list_worlds",
+    "description": "Lists the loaded worlds with their height range and spawn.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "list_players",
+    "description": "Lists the online players with their world, block position and facing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_block",
+    "description": "Returns the block state at a position.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "world",
+        "x",
+        "y",
+        "z"
+      ]
+    }
+  },
+  {
+    "name": "set_blocks",
+    "description": "Places individual blocks. All blocks are validated before any is placed. At most 20000 blocks per call. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              },
+              "z": {
+                "type": "integer"
+              },
+              "block": {
+                "type": "string",
+                "description": "A block state like \u0027minecraft:stone\u0027 or \u0027minecraft:oak_stairs[facing\u003dnorth,half\u003dtop]\u0027"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z",
+              "block"
+            ]
+          }
+        },
+        "connect": {
+          "type": "boolean",
+          "description": "Set the connections of glass panes, iron bars, fences, walls and the shapes of stairs, which are normally worked out when a player places them"
+        },
+        "update_neighbors": {
+          "type": "boolean",
+          "description": "Apply physics, so neighbouring blocks update. Sand falls, water flows and unsupported blocks drop, default false"
+        }
+      },
+      "required": [
+        "world",
+        "blocks"
+      ]
+    }
+  },
+  {
+    "name": "fill",
+    "description": "Fills the cuboid between two corners (inclusive) with a block. At most 20000 blocks per call. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "block": {
+          "type": "string",
+          "description": "A block state like \u0027minecraft:stone\u0027 or \u0027minecraft:oak_stairs[facing\u003dnorth,half\u003dtop]\u0027"
+        },
+        "hollow": {
+          "type": "boolean",
+          "description": "Only fill the outer shell, same as faces \u0027all\u0027"
+        },
+        "faces": {
+          "type": "string",
+          "enum": [
+            "all",
+            "walls",
+            "walls_floor",
+            "walls_ceiling"
+          ],
+          "description": "Which faces of a hollow fill to build: \u0027walls\u0027 leaves the floor and the ceiling open"
+        },
+        "connect": {
+          "type": "boolean",
+          "description": "Set the connections of glass panes, iron bars, fences, walls and the shapes of stairs, which are normally worked out when a player places them"
+        },
+        "update_neighbors": {
+          "type": "boolean",
+          "description": "Apply physics, so neighbouring blocks update. Sand falls, water flows and unsupported blocks drop, default false"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2",
+        "block"
+      ]
+    }
+  },
+  {
+    "name": "connect_blocks",
+    "description": "Sets the connections of glass panes, iron bars, fences and walls and the shapes of stairs inside a box, which are normally worked out when a player places them. Use it after placing them with any tool. Walls only get low connections. At most 20000 blocks. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "make_roof",
+    "description": "Builds a stair roof with a slope of 45 degrees over a rectangular footprint. \u0027gable\u0027 has two sloped sides and a ridge, \u0027hip\u0027 has four sloped sides. Stairs rise towards the ridge, where the sides meet with full blocks, and the corners of a hip roof get the right corner shapes. y is the height of the lowest layer, usually the top wall layer plus one. At most 20000 blocks. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer",
+          "description": "Height of the lowest layer of the roof"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "gable",
+            "hip"
+          ]
+        },
+        "ridge": {
+          "type": "string",
+          "enum": [
+            "x",
+            "z"
+          ],
+          "description": "Gable only, the direction the ridge runs, default along the longer side"
+        },
+        "overhang": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "How far the roof extends beyond the footprint on every side, default 0"
+        },
+        "block": {
+          "type": "string",
+          "description": "The stair block, for example \u0027oak_stairs\u0027"
+        },
+        "full_block": {
+          "type": "string",
+          "description": "Block for the ridge, default the full block that matches the stairs, for example oak_planks"
+        },
+        "fill_gables": {
+          "type": "boolean",
+          "description": "Gable only, close the triangles under the roof at both ends, default false"
+        },
+        "gable_block": {
+          "type": "string",
+          "description": "Block for the closed gables, default the full block"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2",
+        "y",
+        "type",
+        "block"
+      ]
+    }
+  },
+  {
+    "name": "create_world",
+    "description": "Creates and loads a new world. It is created again whenever the server starts. With generator \u0027vanilla\u0027 it uses the normal generation (choose environment, world_type and seed). With generator \u0027parametric\u0027 it uses a custom generator for an overworld that is described by \u0027spec\u0027: rolling terrain from noise, a block palette, sea level, optional caves, biomes (a single biome or \u0027climate\u0027 to choose vanilla biomes from temperature, moisture and height), trees, boulders and ores. Every spec field is optional.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$"
+        },
+        "generator": {
+          "type": "string",
+          "enum": [
+            "vanilla",
+            "parametric"
+          ]
+        },
+        "environment": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "nether",
+            "the_end"
+          ],
+          "description": "Only for vanilla"
+        },
+        "world_type": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "flat",
+            "large_biomes",
+            "amplified"
+          ],
+          "description": "Only for vanilla"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "spec": {
+          "type": "object",
+          "description": "Only for parametric",
+          "properties": {
+            "base_height": {
+              "type": "integer",
+              "description": "Average terrain height, default 64"
+            },
+            "amplitude": {
+              "type": "integer",
+              "description": "How far the terrain rises and falls from the base height, 0 is flat, default 24"
+            },
+            "feature_size": {
+              "type": "integer",
+              "description": "Horizontal size of hills in blocks, default 80"
+            },
+            "octaves": {
+              "type": "integer",
+              "description": "Detail layers, 1 to 8, default 4"
+            },
+            "sea_level": {
+              "type": "integer",
+              "description": "Height up to which low ground is filled with fluid, default 62"
+            },
+            "surface": {
+              "type": "string",
+              "description": "Top block, default grass_block"
+            },
+            "subsurface": {
+              "type": "string",
+              "description": "Three blocks below the top, default dirt"
+            },
+            "stone": {
+              "type": "string",
+              "description": "Everything deeper, default stone"
+            },
+            "fluid": {
+              "type": "string",
+              "description": "Default water"
+            },
+            "beach": {
+              "type": "string",
+              "description": "Top block at and just above sea level, default sand"
+            },
+            "bedrock": {
+              "type": "boolean"
+            },
+            "caves": {
+              "type": "boolean"
+            },
+            "biome": {
+              "type": "string",
+              "description": "\u0027climate\u0027 (default) or one biome like \u0027desert\u0027"
+            },
+            "trees": {
+              "type": "integer",
+              "description": "Tries per chunk, 0 to 16, default 2"
+            },
+            "tree_log": {
+              "type": "string"
+            },
+            "tree_leaves": {
+              "type": "string"
+            },
+            "boulders": {
+              "type": "integer",
+              "description": "Tries per chunk, 0 to 8, default 0"
+            },
+            "ores": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "block": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "description": "Veins per chunk"
+                  },
+                  "min_y": {
+                    "type": "integer"
+                  },
+                  "max_y": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "block"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "load_world",
+    "description": "Loads a world created with create_world that was unloaded.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "unload_world",
+    "description": "Saves and unloads a world created with create_world. It stays unloaded after restarts until load_world is called. Fails if players are inside.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "delete_world",
+    "description": "Permanently deletes a world created with create_world, including its files. Fails if players are inside. \u0027confirm\u0027 must repeat the name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "confirm": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "confirm"
+      ]
+    }
+  },
+  {
+    "name": "save_world",
+    "description": "Writes the loaded chunks, the world data and the players to disk, like /save-all flush. Edits are only kept in memory until the server saves, so call this after a build you do not want to lose, and before a restart. Without \u0027world\u0027 it saves every loaded world. It can take seconds on a large world.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "shutdown_server",
+    "description": "Saves and stops the server, like /stop. The answer comes before the server goes down, so the connection is lost right afterwards. The server only comes back if something starts it again, e.g. the start_server tool of the bridge.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "teleport_player",
+    "description": "Teleports an online player. Without y the player is placed on the highest block.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "player": {
+          "type": "string"
+        },
+        "world": {
+          "type": "string"
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "player",
+        "world",
+        "x",
+        "z"
+      ]
+    }
+  },
+  {
+    "name": "get_heights",
+    "description": "Returns the height of the highest block for every column of an area, as rows of numbers. Modes: \u0027surface\u0027 (highest block of any kind, including plants and water), \u0027ground\u0027 (highest block ignoring leaves, but including logs and water) and \u0027floor\u0027 (highest block ignoring water, but including trees). At most 16384 columns per call, use \u0027step\u0027 to sample a larger area. Chunks that are not generated yet are generated, unless generate is false.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Distance between sampled columns, default 1"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "surface",
+            "ground",
+            "floor"
+          ]
+        },
+        "generate": {
+          "type": "boolean",
+          "description": "Generate missing chunks, default true"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "get_surface_map",
+    "description": "Returns a top-down map of an area: one character per column for the type of its top block, with a legend, optionally followed by the heights. Use it to find stray blocks, trees and water. Modes: \u0027surface\u0027 (highest block of any kind, including plants and water), \u0027ground\u0027 (highest block ignoring leaves, but including logs and water) and \u0027floor\u0027 (highest block ignoring water, but including trees). At most 16384 columns per call, use \u0027step\u0027 to sample a larger area.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Distance between sampled columns, default 1"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "surface",
+            "ground",
+            "floor"
+          ]
+        },
+        "heights": {
+          "type": "boolean",
+          "description": "Also return the height of every column, default false"
+        },
+        "generate": {
+          "type": "boolean",
+          "description": "Generate missing chunks, default true"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "get_region",
+    "description": "Reads back the blocks of a box. Formats: \u0027layers\u0027 (a palette and one grid of characters per slice, at most 32768 blocks), \u0027runs\u0027 (run-length encoded rows with the full block states, at most 32768 blocks) and \u0027counts\u0027 (how many blocks of each type, at most 500000 blocks). With \u0027layers\u0027 the axis chooses the slices: \u0027y\u0027 (default) gives horizontal slices, \u0027x\u0027 and \u0027z\u0027 give vertical cross-sections.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "layers",
+            "runs",
+            "counts"
+          ]
+        },
+        "axis": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
+          "description": "Only for layers, default y"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "validate_blocks",
+    "description": "Checks block states without placing anything. For each entry it returns the normalized state, or why it is invalid with suggestions for unknown blocks and the default state (which lists the properties) for a block with invalid properties.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "blocks": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "description": "For example \u0027minecraft:oak_stairs[facing\u003dnorth,half\u003dtop]\u0027"
+          }
+        }
+      },
+      "required": [
+        "blocks"
+      ]
+    }
+  },
+  {
+    "name": "lint_region",
+    "description": "Checks a box for building mistakes without changing anything. It reports blocks the game would break (a cactus on sandstone, a torch without support, a lantern hanging from nothing), doors with a missing half, neighbouring trapdoors with different open states and groups of solid blocks that touch nothing outside the box (floating). At most 262144 blocks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "find_dark_spots",
+    "description": "Finds the places in a box where a hostile mob can spawn: air with a solid top face below it and two free blocks above, whose block light is at most max_light. Since Minecraft 1.18 only the light from blocks counts. Light may be out of date right after a large edit. At most 200000 blocks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "max_light": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "description": "Default 0, the light level at which mobs spawn"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "undo",
+    "description": "Reverts the most recent edits made by any of the editing tools. Only the last 20 edits are kept.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many edits to revert, newest first, default 1"
+        }
+      }
+    }
+  },
+  {
+    "name": "list_history",
+    "description": "Lists the edits that can be undone, newest first, and the checkpoints.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "checkpoint",
+    "description": "Marks the current state with a name. undo_to reverts everything made after it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "undo_to",
+    "description": "Reverts every edit made after a checkpoint, newest first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "render_top_down",
+    "description": "Renders a top-down picture of an area in the colors of a map item, with slopes shaded and water darker where it is deeper. At most 65536 sampled columns (256 by 256), at most 1024 pixels wide. Use \u0027step\u0027 to sample every n-th column, which covers \u0027step\u0027 times the length, but a call may still touch only max-chunks-per-call chunks (1024 by default). Chunks that are not generated are dark grey, nothing is generated.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Distance between sampled columns, default 1. Use it for an overview of a large area"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Pixels per sampled column, default as large as fits"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "render_biomes",
+    "description": "Renders a top-down overview of the biomes of an area: every sampled column has the color of its biome, with slopes shaded, and the text lists which color is which biome. Use \u0027step\u0027 to sample every n-th column. At most 65536 sampled columns, at most 1024 pixels wide, and a call may touch only max-chunks-per-call chunks. Chunks that are not generated are dark grey, nothing is generated.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Distance between sampled columns, default 1"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Pixels per sampled column, default as large as fits"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "render_section",
+    "description": "Renders a vertical cross-section as a picture, in the colors of a map item: the plane x\u003d\u003cat\u003e (z goes left to right) or z\u003d\u003cat\u003e (x goes left to right) between two heights. Air is light blue, chunks that are not generated are dark grey. At most 65536 blocks in the picture and 1024 pixels wide.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "plane": {
+          "type": "string",
+          "enum": [
+            "x",
+            "z"
+          ],
+          "description": "The coordinate that is fixed"
+        },
+        "at": {
+          "type": "integer",
+          "description": "The value of the fixed coordinate"
+        },
+        "from": {
+          "type": "integer",
+          "description": "First value of the other horizontal coordinate"
+        },
+        "to": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Pixels per block, default as large as fits"
+        }
+      },
+      "required": [
+        "world",
+        "plane",
+        "at",
+        "from",
+        "to",
+        "y1",
+        "y2"
+      ]
+    }
+  },
+  {
+    "name": "find_blocks",
+    "description": "Lists the positions of blocks of the given types in a box, and how many there are of each. Chunks that are not generated yet are skipped, not generated. Use it to find ores, chests, spawners or stray blocks. At most 250000 blocks are scanned per call.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "Block ids without properties, like diamond_ore or minecraft:chest"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000,
+          "description": "Most positions to list, default 200"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2",
+        "blocks"
+      ]
+    }
+  },
+  {
+    "name": "get_biomes",
+    "description": "Returns a top-down map of the biomes of an area: one character per sampled column, with a legend. The biome is read at the surface, or at \u0027y\u0027 if it is given. Chunks that are not generated yet show as \u0027?\u0027. At most 16384 columns per call, use \u0027step\u0027 to sample a larger area.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Distance between sampled columns, default 1"
+        },
+        "y": {
+          "type": "integer",
+          "description": "Read the biome at this height instead of the surface"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "set_jigsaw",
+    "description": "Sets a jigsaw block with its data, which datapack_save_structure then keeps in the template, so that a structure can be made of several pieces: \u0027name\u0027 is what this connector is called, \u0027target\u0027 the name of the connector it can join, \u0027pool\u0027 the template pool that is used to continue from it. Not recorded in the undo history.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "integer"
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "down_east",
+            "down_north",
+            "down_south",
+            "down_west",
+            "up_east",
+            "up_north",
+            "up_south",
+            "up_west",
+            "west_up",
+            "east_up",
+            "north_up",
+            "south_up"
+          ],
+          "description": "The first part is the direction the connector faces, the second part the direction the top of the block faces, for example east_up (faces east) or up_north (faces up, its top is to the north)"
+        },
+        "name": {
+          "type": "string",
+          "description": "For example my_pack:door"
+        },
+        "target": {
+          "type": "string",
+          "description": "Default minecraft:empty"
+        },
+        "pool": {
+          "type": "string",
+          "description": "Default minecraft:empty"
+        },
+        "joint": {
+          "type": "string",
+          "enum": [
+            "aligned",
+            "rollable"
+          ],
+          "description": "Default aligned. Only a connector that faces up or down can be rollable"
+        },
+        "final_state": {
+          "type": "string",
+          "description": "The block this one becomes when the structure is built, default minecraft:air"
+        },
+        "selection_priority": {
+          "type": "integer"
+        },
+        "placement_priority": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "world",
+        "x",
+        "y",
+        "z",
+        "orientation",
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "locate_structure",
+    "description": "Finds the nearest structure of a kind to a position, like /locate, but with a limited radius, which is counted in placement steps of the structure and not in blocks, because the server cannot stop a long search. Chunks in range may be generated.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "structure": {
+          "type": "string",
+          "description": "For example minecraft:village_plains or my_pack:ruin"
+        },
+        "x": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "integer"
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32,
+          "description": "How far to search, counted in steps of the spacing of the structure (a village is placed about every 34 chunks, so 1 is up to about 500 blocks and 8 more than 4000), default 8. The work grows with the square of it"
+        }
+      },
+      "required": [
+        "world",
+        "structure",
+        "x",
+        "z"
+      ]
+    }
+  },
+  {
+    "name": "place_structure",
+    "description": "Places a structure with its lowest corner or its start at a position, like /place, after loading (generating) the chunks around it. type \u0027structure\u0027 is a generated structure such as minecraft:village_plains, \u0027template\u0027 a saved .nbt template (it is placed exactly as it was saved: NO processor list runs, so block_ignore, waterlogging and similar are not applied), \u0027jigsaw\u0027 builds from a template pool the way worldgen does: \u0027id\u0027 is the pool, \u0027target\u0027 the name of the connector of the start piece, \u0027max_depth\u0027 how many pieces deep it grows. Use \u0027jigsaw\u0027 to preview a template with its processor lists (they are part of the pool\u0027s elements) and its projection. Pools and processor lists are worldgen content, so a pool that was written after the server started is only known after a restart. Not recorded in the undo history.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "structure",
+            "template",
+            "jigsaw"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "integer"
+        },
+        "target": {
+          "type": "string",
+          "description": "jigsaw only, default minecraft:empty"
+        },
+        "max_depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "jigsaw only, default 7"
+        },
+        "load_radius_chunks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Default 3"
+        }
+      },
+      "required": [
+        "world",
+        "type",
+        "id",
+        "x",
+        "y",
+        "z"
+      ]
+    }
+  },
+  {
+    "name": "set_container",
+    "description": "Fills containers that already stand in the world (chest, barrel, shulker box, hopper and so on, place them with set_blocks first) with either a loot table, which rolls its items when a player first opens it, or fixed items. It loads the chunks itself. Not recorded in the undo history. Give \u0027loot_table\u0027 or \u0027items\u0027, not both; neither empties the containers.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "positions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              },
+              "z": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ]
+          }
+        },
+        "loot_table": {
+          "type": "string",
+          "description": "For example minecraft:chests/simple_dungeon or my_pack:chests/vault. Loot tables of a pack need a reload_datapacks first"
+        },
+        "loot_seed": {
+          "type": "integer",
+          "description": "Makes the loot the same each time, optional"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "string",
+                "description": "For example minecraft:bread"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 99,
+                "description": "Default 1"
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Default: the first free slot"
+              }
+            },
+            "required": [
+              "item"
+            ]
+          }
+        }
+      },
+      "required": [
+        "world",
+        "positions"
+      ]
+    }
+  },
+  {
+    "name": "list_datapacks",
+    "description": "Lists the datapacks of the server with their name, whether they are enabled, whether they fit this version and their description. Packs from the datapacks folder of the main world are called \u0027file/\u003cfolder\u003e\u0027.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "datapack_put",
+    "description": "Adds data-driven entries to a datapack: you give the kind (a folder like worldgen/biome, dimension_type, loot_table, recipe or advancement), the id (my_pack:name) and the entry as a JSON object, the server writes the file with the right path and a pack.mcmeta that matches this server version. An entry with the same id is replaced. Use datapack_put_function for functions and datapack_put_tag for tags. Worldgen and dimension entries are parsed with the codecs of this running server and refused with nothing written if it would not accept them; the result lists what could not be checked (see datapack_validate). Files may not contain blocked content (command blocks and so on, see the config). Then call reload_datapacks. Worldgen and dimension content is only read after a server restart.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pack": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$",
+          "description": "The folder name of the pack. It is created by the first call, and only packs made by these tools can be changed."
+        },
+        "description": {
+          "type": "string",
+          "description": "Only used when the call creates the pack"
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "advancement",
+                  "banner_pattern",
+                  "cat_variant",
+                  "chat_type",
+                  "chicken_variant",
+                  "cow_variant",
+                  "damage_type",
+                  "dialog",
+                  "dimension",
+                  "dimension_type",
+                  "enchantment",
+                  "enchantment_provider",
+                  "frog_variant",
+                  "instrument",
+                  "item_modifier",
+                  "jukebox_song",
+                  "loot_table",
+                  "painting_variant",
+                  "pig_variant",
+                  "predicate",
+                  "recipe",
+                  "trim_material",
+                  "trim_pattern",
+                  "wolf_variant",
+                  "worldgen/biome",
+                  "worldgen/configured_carver",
+                  "worldgen/configured_feature",
+                  "worldgen/density_function",
+                  "worldgen/flat_level_generator_preset",
+                  "worldgen/multi_noise_biome_source_parameter_list",
+                  "worldgen/noise",
+                  "worldgen/noise_settings",
+                  "worldgen/placed_feature",
+                  "worldgen/processor_list",
+                  "worldgen/structure",
+                  "worldgen/structure_set",
+                  "worldgen/template_pool",
+                  "worldgen/world_preset"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "description": "For example my_pack:ember_wastes"
+              },
+              "data": {
+                "type": "object",
+                "description": "The content of the entry, as the game reads it"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "data"
+            ]
+          }
+        }
+      },
+      "required": [
+        "pack",
+        "entries"
+      ]
+    }
+  },
+  {
+    "name": "datapack_put_function",
+    "description": "Adds a function to a datapack. A function runs commands with the permissions of the server, so every command has to be allowed by the command whitelist and blacklist of the config. Give one command per array entry, without a leading slash. Macro lines ($...) are refused. Lines starting with # are comments. Then call reload_datapacks. Worldgen and dimension content is only read after a server restart.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pack": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$",
+          "description": "The folder name of the pack. It is created by the first call, and only packs made by these tools can be changed."
+        },
+        "description": {
+          "type": "string",
+          "description": "Only used when the call creates the pack"
+        },
+        "id": {
+          "type": "string",
+          "description": "For example my_pack:util/hello"
+        },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "pack",
+        "id",
+        "commands"
+      ]
+    }
+  },
+  {
+    "name": "datapack_put_tag",
+    "description": "Adds a tag to a datapack, for example a block tag, or the function tag minecraft:tick or minecraft:load. Values are ids (\u0027minecraft:stone\u0027), other tags (\u0027#minecraft:logs\u0027) or objects {\"id\":..., \"required\":false}. Then call reload_datapacks. Worldgen and dimension content is only read after a server restart.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pack": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$",
+          "description": "The folder name of the pack. It is created by the first call, and only packs made by these tools can be changed."
+        },
+        "description": {
+          "type": "string",
+          "description": "Only used when the call creates the pack"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "banner_pattern",
+            "block",
+            "cat_variant",
+            "damage_type",
+            "enchantment",
+            "entity_type",
+            "fluid",
+            "function",
+            "game_event",
+            "instrument",
+            "item",
+            "painting_variant",
+            "point_of_interest_type",
+            "worldgen/biome",
+            "worldgen/flat_level_generator_preset",
+            "worldgen/structure",
+            "worldgen/world_preset"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "For example minecraft:mineable/pickaxe"
+        },
+        "values": {
+          "type": "array",
+          "items": {}
+        },
+        "replace": {
+          "type": "boolean",
+          "description": "Drop the values of other packs for this tag, default false"
+        }
+      },
+      "required": [
+        "pack",
+        "type",
+        "id",
+        "values"
+      ]
+    }
+  },
+  {
+    "name": "datapack_save_structure",
+    "description": "Saves a region of a world as a structure template into a datapack (data/\u003cnamespace\u003e/structure/\u003cname\u003e.nbt), which jigsaw structures and the structure block can place. Both corners are inclusive, like in the other tools. The result gives the saved size and the block counts. Air in a template replaces what is there when it is placed (water, for example): to keep the surroundings, reference the template through a processor_list with a minecraft:block_ignore processor that lists minecraft:air, or place structure_void blocks instead of air. It can save regions up to max-structure-blocks. Then call reload_datapacks. Worldgen and dimension content is only read after a server restart.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pack": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$",
+          "description": "The folder name of the pack. It is created by the first call, and only packs made by these tools can be changed."
+        },
+        "description": {
+          "type": "string",
+          "description": "Only used when the call creates the pack"
+        },
+        "id": {
+          "type": "string",
+          "description": "For example my_pack:house"
+        },
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "include_entities": {
+          "type": "boolean",
+          "description": "Default false"
+        }
+      },
+      "required": [
+        "pack",
+        "id",
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "datapack_get",
+    "description": "Lists the files of a pack that these tools wrote, or reads one entry (a structure is summarised: size, block counts): give kind (as for datapack_put, or function, or tags/\u003ctype\u003e) and id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pack": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pack"
+      ]
+    }
+  },
+  {
+    "name": "datapack_validate",
+    "description": "Checks every entry of a pack that these tools wrote the way the server does when it starts, without a restart: the codecs of the game for worldgen and dimension entries, entries and templates that are named but exist nowhere, templates that have no block but air, and biomes whose features cannot be put in one order (which stops the server from starting). The codecs are the ones of the running server, so they match its version. The result also lists what was NOT checked: kinds the game does not parse until they are loaded (loot tables, recipes, advancements) and keys that the parser skipped without an error. Use it before a restart. It cannot tell what the terrain will look like (land fraction, island size, mountain height): to check that, restart with the pack, create a small throwaway world that uses it, survey it with get_surface_map, get_heights, get_biomes or render_biomes, and delete the world again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pack": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pack"
+      ]
+    }
+  },
+  {
+    "name": "delete_datapack",
+    "description": "Disables and deletes a datapack that these tools wrote. Refused while the main world still uses a dimension that the pack defines (in its level.dat or its dimensions folder), because the server then fails at every start; \u0027force\u0027 skips that check.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Delete even if a world uses the pack\u0027s dimensions, default false"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "set_datapack",
+    "description": "Enables or disables a datapack by the name that list_datapacks shows. The server reloads its data when it does.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    }
+  },
+  {
+    "name": "reload_datapacks",
+    "description": "Rescans the datapacks folder and reloads the data of the server: functions, loot tables, recipes, advancements and tags, and enables new packs. It does not reload worldgen (biomes, dimension types, noise settings, structures), which needs a restart. It can take seconds during which the server does not tick.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "run_command",
+    "description": "Runs a server command as the console and returns what it printed. Only commands allowed by the command whitelist and not on the blacklist of the FlipsMcp config can run. A command that needs a player (@s, relative coordinates) has to be given coordinates, for example \u0027execute in minecraft:overworld run place structure minecraft:village_plains 0 70 0\u0027. Commands of plugins need their namespace in the whitelist: to pre-generate chunks with Chunky (a good idea before surveying a large area, tell the user if the command is refused), the server owner adds \u0027chunky:*\u0027 to commands.whitelist in plugins/FlipsMcp/config.yml and restarts the server. The server cannot stop a command that takes very long, and a command that blocks the server for too long makes it crash.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command, with or without the leading slash"
+        }
+      },
+      "required": [
+        "command"
+      ]
+    }
+  },
+  {
+    "name": "fill_pattern",
+    "description": "Fills the cuboid between two corners (inclusive) with a WorldEdit pattern. At most 2000000 blocks per call. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "A WorldEdit pattern like \u0027stone\u0027, \u002750%stone,50%cobblestone\u0027 or \u0027oak_stairs[facing\u003dnorth]\u0027"
+        },
+        "hollow": {
+          "type": "boolean",
+          "description": "Only fill the outer shell, same as faces \u0027all\u0027"
+        },
+        "faces": {
+          "type": "string",
+          "enum": [
+            "all",
+            "walls",
+            "walls_floor",
+            "walls_ceiling"
+          ],
+          "description": "Which faces of a hollow fill to build: \u0027walls\u0027 leaves the floor and the ceiling open"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        },
+        "connect": {
+          "type": "boolean",
+          "description": "Set the connections of glass panes, iron bars, fences, walls and the shapes of stairs in the edited area afterwards, default false. Only for areas of up to the max-blocks-per-call setting"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2",
+        "pattern"
+      ]
+    }
+  },
+  {
+    "name": "replace_blocks",
+    "description": "Replaces the blocks matching a mask inside a cuboid with a pattern. At most 2000000 blocks per call. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "mask": {
+          "type": "string",
+          "description": "A WorldEdit mask like \u0027stone\u0027, \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "A WorldEdit pattern like \u0027stone\u0027, \u002750%stone,50%cobblestone\u0027 or \u0027oak_stairs[facing\u003dnorth]\u0027"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        },
+        "connect": {
+          "type": "boolean",
+          "description": "Set the connections of glass panes, iron bars, fences, walls and the shapes of stairs in the edited area afterwards, default false. Only for areas of up to the max-blocks-per-call setting"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2",
+        "mask",
+        "pattern"
+      ]
+    }
+  },
+  {
+    "name": "make_shape",
+    "description": "Builds a sphere, a cylinder or a pyramid. For a sphere (x, y, z) is the center, for a cylinder the center of the bottom layer and the cylinder grows upwards by height, for a pyramid the center of the bottom layer and the radius is its number of layers. A hollow cylinder is only its wall, with no top and no bottom, so add them with fill if it must be closed. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "sphere",
+            "cylinder",
+            "pyramid"
+          ]
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "integer"
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Only for cylinders"
+        },
+        "hollow": {
+          "type": "boolean"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "A WorldEdit pattern like \u0027stone\u0027, \u002750%stone,50%cobblestone\u0027 or \u0027oak_stairs[facing\u003dnorth]\u0027"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        },
+        "connect": {
+          "type": "boolean",
+          "description": "Set the connections of glass panes, iron bars, fences, walls and the shapes of stairs in the edited area afterwards, default false. Only for areas of up to the max-blocks-per-call setting"
+        }
+      },
+      "required": [
+        "world",
+        "shape",
+        "x",
+        "y",
+        "z",
+        "radius",
+        "pattern"
+      ]
+    }
+  },
+  {
+    "name": "list_schematics",
+    "description": "Lists the schematic files that paste_schematic can use.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "paste_schematic",
+    "description": "Pastes a schematic from the FAWE schematics folder, with its origin at the given position. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "description": "File name, see list_schematics"
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "integer"
+        },
+        "rotation": {
+          "type": "integer",
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "description": "Degrees around the Y axis"
+        },
+        "ignore_air": {
+          "type": "boolean",
+          "description": "Keep existing blocks where the schematic has air"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        },
+        "connect": {
+          "type": "boolean",
+          "description": "Set the connections of glass panes, iron bars, fences, walls and the shapes of stairs in the edited area afterwards, default false. Only for areas of up to the max-blocks-per-call setting"
+        }
+      },
+      "required": [
+        "world",
+        "name",
+        "x",
+        "y",
+        "z"
+      ]
+    }
+  },
+  {
+    "name": "smooth_terrain",
+    "description": "Smooths the surface of an area with a Gaussian filter, raising valleys and lowering bumps. Without a mask, trees and other solid blocks count as terrain. At most 250000 columns. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer",
+          "description": "Lowest y that counts, default the bottom of the world"
+        },
+        "y2": {
+          "type": "integer",
+          "description": "Highest y that counts, default the top of the world"
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "Default 1"
+        },
+        "mask": {
+          "type": "string",
+          "description": "Optional. Only blocks matching this mask count as terrain, for example \u0027grass_block,dirt,stone,snow_block\u0027 so trees are ignored"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "naturalize_terrain",
+    "description": "Turns the top 3 layers of the surface into grass, dirt and dirt and everything below into stone, like natural terrain. At most 250000 columns. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer",
+          "description": "Lowest y that counts, default the bottom of the world"
+        },
+        "y2": {
+          "type": "integer",
+          "description": "Highest y that counts, default the top of the world"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "overlay_terrain",
+    "description": "Places a pattern on top of the surface block of every column of an area. At most 250000 columns. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer",
+          "description": "Lowest y that counts, default the bottom of the world"
+        },
+        "y2": {
+          "type": "integer",
+          "description": "Highest y that counts, default the top of the world"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "A WorldEdit pattern like \u0027snow_block\u0027 or \u002770%grass_block,30%moss_block\u0027"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2",
+        "pattern"
+      ]
+    }
+  },
+  {
+    "name": "replace_surface",
+    "description": "Replaces the top blocks of every column of an area with a pattern. The surface of a column is its highest block that matches \u0027terrain\u0027 (by default any solid block), so use \u0027terrain\u0027 to ignore trees and buildings. \u0027where\u0027 limits the replacement to blocks that match a mask. At most 250000 columns. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer",
+          "description": "Lowest y that counts, default the bottom of the world"
+        },
+        "y2": {
+          "type": "integer",
+          "description": "Highest y that counts, default the top of the world"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "A WorldEdit pattern like \u0027snow_block\u0027 or \u002770%grass_block,30%moss_block\u0027"
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "How many blocks to replace from the surface down, default 1"
+        },
+        "terrain": {
+          "type": "string",
+          "description": "Optional. Only blocks matching this mask count as terrain, for example \u0027grass_block,dirt,stone,snow_block\u0027 so trees are ignored"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2",
+        "pattern"
+      ]
+    }
+  },
+  {
+    "name": "paint_path",
+    "description": "Paints a road or path that follows the terrain: a pattern on the surface of every column within half the width of a line through the points (x, z), or of a smooth curve through them with \u0027smooth\u0027. The surface of a column is its highest block that matches \u0027terrain\u0027 (by default any solid block), so use \u0027terrain\u0027 to ignore trees. It does not build stairs or slabs, so steep sections stay as steep as the ground. \u0027where\u0027 limits the painting to blocks that match a mask. At most 250000 columns and 256 points. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer"
+              },
+              "z": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "x",
+              "z"
+            ]
+          }
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33,
+          "description": "Width in blocks, default 3"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "A WorldEdit pattern like \u0027dirt_path\u0027 or \u002770%gravel,30%coarse_dirt\u0027"
+        },
+        "smooth": {
+          "type": "boolean",
+          "description": "A curve through the points instead of straight lines, default false"
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "How many blocks to replace from the surface down, default 1"
+        },
+        "terrain": {
+          "type": "string",
+          "description": "Optional. Only blocks matching this mask count as terrain, for example \u0027grass_block,dirt,stone,snow_block\u0027 so trees are ignored"
+        },
+        "skip_water": {
+          "type": "boolean",
+          "description": "Leave columns alone whose surface is under water, default false"
+        },
+        "y1": {
+          "type": "integer",
+          "description": "Lowest y that counts, default the bottom of the world"
+        },
+        "y2": {
+          "type": "integer",
+          "description": "Highest y that counts, default the top of the world"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        }
+      },
+      "required": [
+        "world",
+        "points",
+        "pattern"
+      ]
+    }
+  },
+  {
+    "name": "clear_trees",
+    "description": "Removes the logs, leaves and vines inside a box with air, which clears whole trees if the box contains them. Wooden parts of buildings inside the box are removed too. With whole_trees every tree that has a log inside the box is removed completely, with the branches, leaves and vines that reach out of the box (up to 12 blocks sideways and 32 up or down), and trees that only have leaves or branches in the box stay. Logs of a building that touch a tree go with it. The result says how many trees were removed. At most the FAWE block limit. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "vines": {
+          "type": "boolean",
+          "description": "Also remove vines, default true"
+        },
+        "whole_trees": {
+          "type": "boolean",
+          "description": "Remove complete trees whose trunk is in the box instead of everything in the box, default false"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2"
+      ]
+    }
+  },
+  {
+    "name": "feather_terrain",
+    "description": "Blends the terrain around a flat platform into the platform\u0027s edge height, replacing a hand-built slope. The rectangle (x1, z1, x2, z2) is the platform and stays as it is. Around it, within \u0027width\u0027 blocks, the ground changes smoothly from the platform\u0027s height to the natural height. The platform\u0027s height is \u0027edge_y\u0027, or by default the most common height along the platform\u0027s border, so a few buildings on the edge do not matter. Terrain is raised with its own blocks and water is not raised. At most 250000 columns including the ring. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer",
+          "description": "Lowest y that counts, default the bottom of the world"
+        },
+        "y2": {
+          "type": "integer",
+          "description": "Highest y that counts, default the top of the world"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Size of the slope ring in blocks"
+        },
+        "edge_y": {
+          "type": "integer",
+          "description": "Height of the platform\u0027s top block, default the most common height along its border"
+        },
+        "mask": {
+          "type": "string",
+          "description": "Optional. Only blocks matching this mask count as terrain, for example \u0027grass_block,dirt,stone,snow_block\u0027 so trees are ignored"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "z1",
+        "x2",
+        "z2",
+        "width"
+      ]
+    }
+  },
+  {
+    "name": "copy_region",
+    "description": "Copies the blocks of a box into a named clipboard that is kept in memory (at most 16, a name that exists is replaced). The origin is the point that paste_clipboard puts at the target position, by default the middle of the bottom layer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "x1": {
+          "type": "integer"
+        },
+        "y1": {
+          "type": "integer"
+        },
+        "z1": {
+          "type": "integer"
+        },
+        "x2": {
+          "type": "integer"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$"
+        },
+        "origin_x": {
+          "type": "integer"
+        },
+        "origin_y": {
+          "type": "integer"
+        },
+        "origin_z": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "world",
+        "x1",
+        "y1",
+        "z1",
+        "x2",
+        "y2",
+        "z2",
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "paste_clipboard",
+    "description": "Pastes a clipboard with its origin at the position, including the rotations and flips that were applied to it. With \u0027repeat\u0027 and \u0027step_x/y/z\u0027 it pastes a row of copies, for example a colonnade. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "integer"
+        },
+        "ignore_air": {
+          "type": "boolean",
+          "description": "Keep existing blocks where the clipboard has air"
+        },
+        "repeat": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Paste this many copies, each moved by the step from the one before, default 1"
+        },
+        "step_x": {
+          "type": "integer"
+        },
+        "step_y": {
+          "type": "integer"
+        },
+        "step_z": {
+          "type": "integer"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        },
+        "connect": {
+          "type": "boolean",
+          "description": "Set the connections of glass panes, iron bars, fences, walls and the shapes of stairs in the edited area afterwards, default false. Only for areas of up to the max-blocks-per-call setting"
+        }
+      },
+      "required": [
+        "world",
+        "name",
+        "x",
+        "y",
+        "z"
+      ]
+    }
+  },
+  {
+    "name": "rotate_clipboard",
+    "description": "Rotates a clipboard around the Y axis. It adds to earlier rotations.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "degrees": {
+          "type": "integer",
+          "enum": [
+            -270,
+            -180,
+            -90,
+            90,
+            180,
+            270
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "degrees"
+      ]
+    }
+  },
+  {
+    "name": "flip_clipboard",
+    "description": "Mirrors a clipboard along an axis, for example \u0027x\u0027 swaps left and right, stairs and other directional blocks are mirrored too.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "axis": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "axis"
+      ]
+    }
+  },
+  {
+    "name": "list_clipboards",
+    "description": "Lists the clipboards with their size and origin.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "delete_clipboard",
+    "description": "Removes a clipboard from memory.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "build_shape",
+    "description": "Builds an ellipsoid, a dome, a bowl, a cone or frustum, a torus, a line or a curve. (x, y, z) is the center of an ellipsoid or a torus, the center of the base of a dome, a cone and a frustum, the center of the rim of a bowl, and the start of a line or a curve. A dome is the upper half of an ellipsoid, a bowl the lower half (a hull, a basin), and a hollow dome or bowl has no flat side. A hollow cone, frustum or cylinder has no top and no bottom (a cylinder is only its walls), and a hollow tapered one is a stack of rings that touch only at their edges, so light shines through where the radius steps unless \u0027watertight\u0027 is set. A cone is a frustum with top_radius 0, a cylinder one with the same radius at both ends, and with radius_z and top_radius_z the layers are ellipses (an elliptic cylinder). A curve bends towards its control point. Can be undone with undo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "world": {
+          "type": "string"
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "ellipsoid",
+            "dome",
+            "bowl",
+            "frustum",
+            "torus",
+            "line",
+            "curve"
+          ]
+        },
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "type": "integer"
+        },
+        "z": {
+          "type": "integer"
+        },
+        "radius_x": {
+          "type": "integer",
+          "description": "Ellipsoid, dome and bowl"
+        },
+        "radius_y": {
+          "type": "integer",
+          "description": "Ellipsoid, dome and bowl, the height or depth of a dome or bowl"
+        },
+        "radius_z": {
+          "type": "integer",
+          "description": "Ellipsoid, dome and bowl, and the radius along z of the bottom of a frustum"
+        },
+        "radius": {
+          "type": "integer",
+          "description": "Radius of the bottom of a frustum (along x)"
+        },
+        "top_radius": {
+          "type": "integer",
+          "description": "Radius of the top of a frustum, default 0 for a cone"
+        },
+        "top_radius_z": {
+          "type": "integer",
+          "description": "Frustum, radius along z of the top, default top_radius"
+        },
+        "height": {
+          "type": "integer",
+          "description": "Frustum"
+        },
+        "major_radius": {
+          "type": "integer",
+          "description": "Torus, from the center to the middle of the tube"
+        },
+        "minor_radius": {
+          "type": "integer",
+          "description": "Torus, the radius of the tube"
+        },
+        "axis": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
+          "description": "Torus, the axis it is wound around, default y"
+        },
+        "x2": {
+          "type": "integer",
+          "description": "Line and curve, the end"
+        },
+        "y2": {
+          "type": "integer"
+        },
+        "z2": {
+          "type": "integer"
+        },
+        "control_x": {
+          "type": "integer",
+          "description": "Curve, the control point"
+        },
+        "control_y": {
+          "type": "integer"
+        },
+        "control_z": {
+          "type": "integer"
+        },
+        "thickness": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "Line and curve, radius of the beam, default 0 for single blocks"
+        },
+        "hollow": {
+          "type": "boolean"
+        },
+        "watertight": {
+          "type": "boolean",
+          "description": "Hollow frustum, also fill the ledges where the radius steps from one layer to the next, so light and water cannot pass between layers. The top and bottom stay open. Default false"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "A WorldEdit pattern like \u0027stone\u0027, \u002750%stone,50%cobblestone\u0027 or \u0027oak_stairs[facing\u003dnorth]\u0027"
+        },
+        "where": {
+          "type": "string",
+          "description": "A WorldEdit mask. Only blocks that currently match it are changed, for example \u0027stone,dirt\u0027 or \u0027!air\u0027"
+        },
+        "connect": {
+          "type": "boolean",
+          "description": "Set the connections of glass panes, iron bars, fences, walls and the shapes of stairs in the edited area afterwards, default false. Only for areas of up to the max-blocks-per-call setting"
+        }
+      },
+      "required": [
+        "world",
+        "shape",
+        "x",
+        "y",
+        "z",
+        "pattern"
+      ]
+    }
+  }
+]
