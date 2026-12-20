@@ -31,6 +31,11 @@ A Java plugin that runs an MCP server (tools only) so an AI client can edit the 
 
 - Read tools never load chunks on the main thread: `Chunks.read` loads them with `getChunkAtAsync` on the HTTP thread (holding plugin tickets), then runs the read on the main thread with a `loaded` predicate that replaces `isChunkGenerated` (which loads synchronously). `ChunkAreas` (Paper-free, tested) works out the chunks of an area and enforces `max-chunks-per-call`.
 
+## Bridge
+
+- `bridge/` is a stdio MCP server (TypeScript) that starts and stops the server and forwards tool calls to `POST /mcp`, see `bridge/README.md`. It lists the tools from `bridge/tools.json`, which `ToolCatalogTest` compares with `ToolCatalog` (the list `McpService` builds). After a tool changes, run that test with `-Dflips.updateTools=true` and commit the file.
+- `shutdown_server` (in `WorldTools`) is the only tool that exists for the bridge: `stop_server` calls it and the bridge hides it from the list.
+
 ## Gotchas
 
 - Authentication is ours, FlipsHttp has none. `McpService.startup` generates a token into `config.yml` when it is blank, and requests need `Authorization: Bearer <token>`. A request with a foreign `Origin` header is refused.
