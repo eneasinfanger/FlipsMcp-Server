@@ -21,7 +21,7 @@ const bridgeTools: ToolDef[] = [
     description:
       "Start the Minecraft server in a folder and wait until the MCP endpoint answers. The folder is the server directory (with plugins/); ask the user which one to use, there is no default. " +
       "Checks that the FlipsMcp and FlipsHttp jars are in plugins/; with install: true it copies the built jars that are missing (it never overwrites or deletes). Starts the FlipsDev*.jar of plugins/ if present (it builds and deploys the plugins first), else java -jar server.jar nogui. " +
-      "Does nothing if the server already answers. All other tools only work while the server runs.",
+      "Makes this server the active one. Does nothing more if it already answers. Servers started earlier keep running, use_server switches back. All other tools only work while the active server runs.",
     inputSchema: {
       type: "object",
       properties: {
@@ -32,20 +32,25 @@ const bridgeTools: ToolDef[] = [
     },
   },
   {
+    name: "use_server",
+    description: "Make another server of this session the active one, the one all plugin tools talk to. The server must have been started with start_server in this session. Several servers can run at the same time, each needs its own FlipsHttp port.",
+    inputSchema: { type: "object", properties: { dir: { type: "string" } }, required: ["dir"] },
+  },
+  {
     name: "server_status",
-    description: "Whether the server answers, the folder in use and whether the process started by start_server is alive (with the end of its start log if it died).",
+    description: "All servers of this session: folder, address, whether they answer, whether the process started by start_server is alive (with the end of its start log if it died), and which one is active.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "stop_server",
     description:
-      "Save and stop the server through the plugin and wait up to 60 seconds. A process started by start_server that is still alive afterwards is killed; a server started by someone else is only asked to stop.",
-    inputSchema: { type: "object", properties: {} },
+      "Save and stop a server through the plugin and wait up to 60 seconds. A process started by start_server that is still alive afterwards is killed; a server started by someone else is only asked to stop. Without dir it is the active server.",
+    inputSchema: { type: "object", properties: { dir: { type: "string" } } },
   },
   {
     name: "get_server_log",
-    description: "The end of logs/latest.log of the server folder, for errors while starting or running.",
-    inputSchema: { type: "object", properties: { lines: { type: "integer", minimum: 1, maximum: 500 } } },
+    description: "The end of logs/latest.log of a server folder (the active one without dir), for errors while starting or running.",
+    inputSchema: { type: "object", properties: { dir: { type: "string" }, lines: { type: "integer", minimum: 1, maximum: 500 } } },
   },
 ];
 
@@ -59,30 +64,28 @@ const text = (value: unknown, isError = false) => ({
 async function callBridgeTool(name: string, args: Record<string, any>) {
   switch (name) {
     case "start_server": {
-      if (args.dir) await session.useDir(args.dir);
-      if (!session.dir) throw new Error("No server folder yet. Ask the user which server to use and pass it as `dir`.");
-      return text(await session.start(args.timeoutSeconds ?? 240, args.install === true));
+      const dir = args.dir ?? session.active?.dir;
+      if (!dir) throw new Error("No server folder yet. Ask the user which server to use and pass it as `dir`.");
+      const target = session.select(dir);
+      session.checkPort(target);
+      return text(await target.start(args.timeoutSeconds ?? 240, args.install === true));
     }
-    case "server_status": {
-      const running = await session.reachable();
-      const status = session.status();
-      return text({
-        reachable: running,
-        ...status,
-        ...(status.launchedByBridge && !status.processRunning ? { log: session.launchLog(25) } : {}),
-      });
-    }
+    case "use_server":
+      return text({ active: session.select(session.find(args.dir).dir).dir });
+    case "server_status":
+      return text(await session.statusOfAll());
     case "stop_server": {
-      if (!(await session.reachable())) return text({ stopped: true, note: "The server was not running." });
+      const target = session.find(args.dir);
+      if (!(await target.reachable())) return text({ stopped: true, note: "The server was not running." });
       try {
-        await session.rpc("tools/call", { name: SHUTDOWN, arguments: {} }, 10_000);
+        await target.rpc("tools/call", { name: SHUTDOWN, arguments: {} }, 10_000);
       } catch (e) {
         return text(`Could not ask the server to stop: ${(e as Error).message}`, true);
       }
-      return text(await session.awaitStopped(60));
+      return text({ dir: target.dir, ...(await target.awaitStopped(60)) });
     }
     case "get_server_log":
-      return text(session.serverLog(args.lines ?? 60) || "No log found. Has a server folder been set with start_server?");
+      return text(session.find(args.dir).serverLog(args.lines ?? 60) || "No log found in logs/latest.log of the server folder.");
     default:
       return undefined;
   }
@@ -99,7 +102,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
     if (bridgeTools.some((t) => t.name === name)) return (await callBridgeTool(name, args))!;
     if (!pluginTools.some((t) => t.name === name) || name === SHUTDOWN) return text(`Unknown tool: ${name}`, true);
-    return await session.rpc("tools/call", { name, arguments: args });
+    return await session.find().rpc("tools/call", { name, arguments: args });
   } catch (e) {
     return text((e as Error).message, true);
   }

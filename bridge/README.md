@@ -10,7 +10,7 @@ claude mcp add --scope user flipsmcp-server -- node C:/Users/Eneas/Projects/mine
 
 There is no default server folder. Tell Claude which server to use, it passes the folder to `start_server`.
 
-Tools of the bridge: `start_server`, `server_status`, `stop_server`, `get_server_log`. `start_server` checks that the
+Tools of the bridge: `start_server`, `use_server`, `server_status`, `stop_server`, `get_server_log`. One bridge (one Claude connection) can run several servers at once, each with its own FlipsHttp port, and talks to one active server: `start_server` and `use_server` make a server active, `stop_server` and `get_server_log` take an optional `dir`. `start_server` checks that the
 FlipsMcp and FlipsHttp jars are in `plugins/` (with `install: true` it copies the built jars from `target/` that are
 missing, and never overwrites or deletes), then runs the `FlipsDev*.jar` of `plugins/` if there is one, else
 `java -jar server.jar nogui`. A server it started keeps running when the bridge exits, `stop_server` stops it.

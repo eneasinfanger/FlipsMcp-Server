@@ -1,17 +1,17 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connection, installMissing, missingPlugins, startCommand, type Connection } from "./config.js";
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /** The project folders with the built jars: this plugin (bridge/dist/ is two levels below) and its sibling FlipsHttp. */
 const PROJECTS = (() => {
   const mcp = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
   return { FlipsMcp: mcp, FlipsHttp: join(mcp, "..", "FlipsHttp") };
 })();
-const LAUNCH_LOG = join(tmpdir(), "flipsmcp-server.log");
 
 export function tail(file: string, lines = 30): string {
   try {
@@ -21,13 +21,15 @@ export function tail(file: string, lines = 30): string {
   }
 }
 
-/** The server folder this bridge works with and the process it started there, if any. */
-export class ServerSession {
-  dir: string | undefined;
+/** One server folder and the process this bridge started there, if any. */
+export class ManagedServer {
   private child: ChildProcess | undefined;
   private exit: { code: number | null; signal: string | null } | undefined;
+  readonly launchLogFile: string;
 
-  constructor(private readonly env: NodeJS.ProcessEnv) {}
+  constructor(readonly dir: string, private readonly env: NodeJS.ProcessEnv) {
+    this.launchLogFile = join(tmpdir(), `flipsmcp-server-${basename(dir).replace(/[^A-Za-z0-9_.-]/g, "_")}.log`);
+  }
 
   connection(): Connection | undefined {
     return connection(this.dir, this.env);
@@ -54,7 +56,7 @@ export class ServerSession {
   async rpc(method: string, params: unknown, timeoutMs = 300_000): Promise<any> {
     const conn = this.connection();
     if (!conn || !(await this.reachable())) {
-      throw new Error("The server is not running. Call start_server with the server folder first.");
+      throw new Error(`The server in ${this.dir} is not running. Call start_server first.`);
     }
     const res = await fetch(conn.url, {
       method: "POST",
@@ -76,45 +78,31 @@ export class ServerSession {
     return !!this.child && !this.exit;
   }
 
-  status() {
+  async status() {
+    const processRunning = this.childAlive();
     return {
       dir: this.dir,
+      url: this.connection()?.url,
+      reachable: await this.reachable(),
       launchedByBridge: !!this.child,
-      processRunning: this.childAlive(),
+      processRunning,
       exit: this.exit,
+      ...(this.child && !processRunning ? { log: tail(this.launchLogFile, 25) } : {}),
     };
   }
 
-  /** Switches to another server folder. Only allowed if nothing answers or runs for the current one. */
-  async useDir(arg: string): Promise<void> {
-    const dir = resolve(arg);
-    if (!existsSync(dir)) throw new Error(`No such folder: ${dir}`);
-    if (this.dir && this.dir !== dir && (this.childAlive() || (await this.reachable()))) {
-      throw new Error(`The server in ${this.dir} is still running, call stop_server first.`);
-    }
-    if (this.dir !== dir) {
-      this.child = undefined;
-      this.exit = undefined;
-    }
-    this.dir = dir;
-  }
-
-  /** Starts the server in the current folder and returns once the endpoint answers. */
+  /** Starts the server and returns once the endpoint answers. */
   async start(timeoutSeconds: number, install: boolean): Promise<Record<string, unknown>> {
-    const dir = this.dir!;
-    if (await this.reachable()) return { alreadyRunning: true, dir };
-    let installed: string[] = [];
-    if (install) {
-      installed = installMissing(dir, PROJECTS, this.env);
-    }
-    const missing = missingPlugins(dir);
+    if (await this.reachable()) return { alreadyRunning: true, dir: this.dir };
+    const installed = install ? installMissing(this.dir, PROJECTS, this.env) : [];
+    const missing = missingPlugins(this.dir);
     if (missing.length) {
-      throw new Error(`Not installed in ${join(dir, "plugins")}: ${missing.join(", ")}. Pass install: true to copy the built jars. The server was not started.`);
+      throw new Error(`Not installed in ${join(this.dir, "plugins")}: ${missing.join(", ")}. Pass install: true to copy the built jars. The server was not started.`);
     }
-    const fd = openSync(LAUNCH_LOG, "w");
+    const fd = openSync(this.launchLogFile, "w");
     this.exit = undefined;
-    const command = startCommand(dir, this.env);
-    const child = spawn(command, { cwd: dir, shell: true, stdio: ["ignore", fd, fd], windowsHide: true });
+    const command = startCommand(this.dir, this.env);
+    const child = spawn(command, { cwd: this.dir, shell: true, stdio: ["ignore", fd, fd], windowsHide: true });
     closeSync(fd);
     child.on("exit", (code, signal) => {
       this.exit = { code, signal };
@@ -127,11 +115,11 @@ export class ServerSession {
       await sleep(2000);
       const exited = this.exited();
       if (exited) {
-        throw new Error(`The server exited during start (code ${exited.code}). Log:\n${tail(LAUNCH_LOG)}`);
+        throw new Error(`The server exited during start (code ${exited.code}). Log:\n${tail(this.launchLogFile)}`);
       }
-      if (await this.reachable()) return { started: true, dir, command, pid: child.pid, ...(installed.length ? { installed } : {}) };
+      if (await this.reachable()) return { started: true, dir: this.dir, command, pid: child.pid, ...(installed.length ? { installed } : {}) };
     }
-    throw new Error(`Timed out waiting for the server. Log:\n${tail(LAUNCH_LOG)}`);
+    throw new Error(`Timed out waiting for the server. If another server uses the same FlipsHttp port, give this one its own. Log:\n${tail(this.launchLogFile)}`);
   }
 
   /** Waits for the endpoint to go away, then kills the process tree if this bridge started it and it still runs. */
@@ -152,10 +140,54 @@ export class ServerSession {
   }
 
   serverLog(lines: number): string {
-    return this.dir ? tail(join(this.dir, "logs", "latest.log"), lines) : "";
+    return tail(join(this.dir, "logs", "latest.log"), lines);
+  }
+}
+
+/** The servers of this bridge (one per Claude connection) and the one the tools talk to. */
+export class ServerSession {
+  private readonly servers = new Map<string, ManagedServer>();
+  private activeDir: string | undefined;
+
+  constructor(private readonly env: NodeJS.ProcessEnv) {}
+
+  get active(): ManagedServer | undefined {
+    return this.activeDir ? this.servers.get(this.activeDir) : undefined;
   }
 
-  launchLog(lines: number): string {
-    return tail(LAUNCH_LOG, lines);
+  /** The server of a folder, or the active one without an argument. */
+  find(dir?: string): ManagedServer {
+    const server = dir ? this.servers.get(resolve(dir)) : this.active;
+    if (!server) {
+      throw new Error(dir ? `No server of this session in ${resolve(dir)}, use start_server.` : "No active server. Ask the user which server folder to use and call start_server with `dir`.");
+    }
+    return server;
+  }
+
+  /** Makes the server of a folder the active one, remembering it if it is new. */
+  select(arg: string): ManagedServer {
+    const dir = resolve(arg);
+    if (!existsSync(dir)) throw new Error(`No such folder: ${dir}`);
+    let server = this.servers.get(dir);
+    if (!server) {
+      server = new ManagedServer(dir, this.env);
+      this.servers.set(dir, server);
+    }
+    this.activeDir = dir;
+    return server;
+  }
+
+  /** Throws if another server of this session already listens on the address of this one. */
+  checkPort(server: ManagedServer): void {
+    const url = server.connection()?.url;
+    for (const other of this.servers.values()) {
+      if (other !== server && other.connection()?.url === url) {
+        throw new Error(`${other.dir} already uses ${url}. Give this server its own port in plugins/FlipsHttp/config.yml.`);
+      }
+    }
+  }
+
+  async statusOfAll() {
+    return { active: this.activeDir, servers: await Promise.all([...this.servers.values()].map((s) => s.status())) };
   }
 }
