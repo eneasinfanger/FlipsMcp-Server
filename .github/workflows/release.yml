@@ -26,6 +26,9 @@ jobs:
           cache: npm
           cache-dependency-path: bridge/package-lock.json
 
+      - name: Check version
+        run: test "$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)" = "${{ github.ref_name }}"
+
       - name: Build
         run: |
           mvn -B clean package -DskipTests
@@ -35,7 +38,7 @@ jobs:
         run: |
           npm ci
           npm run build
-          npm run bundle
+          npm run bundle -- "--define:BRIDGE_VERSION=\"${{ github.ref_name }}\""
 
       - name: Create release
         env:

@@ -15,6 +15,9 @@ const pluginTools: ToolDef[] = JSON.parse(readFileSync(new URL("../tools.json", 
 /** Called by stop_server, so it is not listed on its own. */
 const SHUTDOWN = "shutdown_server";
 
+/** Set by the release build (esbuild --define), undefined when run from tsc output. */
+declare const BRIDGE_VERSION: string | undefined;
+
 const bridgeTools: ToolDef[] = [
   {
     name: "start_server",
@@ -91,7 +94,7 @@ async function callBridgeTool(name: string, args: Record<string, any>) {
   }
 }
 
-const server = new Server({ name: "flipsmcp-server", version: "0.1.0" }, { capabilities: { tools: {} } });
+const server = new Server({ name: "flipsmcp-server", version: typeof BRIDGE_VERSION === "undefined" ? "dev" : BRIDGE_VERSION }, { capabilities: { tools: {} } });
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [...bridgeTools, ...pluginTools.filter((t) => t.name !== SHUTDOWN)],
