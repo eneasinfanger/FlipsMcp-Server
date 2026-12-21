@@ -31,7 +31,8 @@ see the README of FlipsHttp.
 
 The [bridge](bridge/README.md) is a small program for Claude Code. It starts and stops the Minecraft server for you and
 keeps the tool list available while the server is down. Use it if you want to say "start the server" instead of
-starting it by hand. You need Node.js and have to build it once.
+starting it by hand. You need Node.js. Download `FlipsMcp-bridge-<version>.zip` from the releases page, unpack it and
+run `node dist/bridge.js`, see the [bridge README](bridge/README.md) for adding it to Claude Code.
 
 ## What it can do
 

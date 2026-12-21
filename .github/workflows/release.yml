@@ -20,9 +20,22 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: bridge/package-lock.json
+
       - name: Build
         run: |
           mvn -B clean package -DskipTests
+
+      - name: Build bridge
+        working-directory: bridge
+        run: |
+          npm ci
+          npm run build
+          npm run bundle
 
       - name: Create release
         env:
@@ -32,6 +45,8 @@ jobs:
           JAR=$(ls target/*.jar | grep -v '^target/original-' | head -n 1)
           NAME="FlipsMcp-${TAG}.jar"
           [ "$JAR" = "target/$NAME" ] || cp "$JAR" "target/$NAME"
-          gh release create "$TAG" "target/$NAME" \
+          BRIDGE="FlipsMcp-bridge-${TAG}.zip"
+          (cd bridge && zip "../target/$BRIDGE" dist/bridge.js tools.json)
+          gh release create "$TAG" "target/$NAME" "target/$BRIDGE" \
             --title "$TAG" \
             --notes "$(git log -1 --format=%s)"
