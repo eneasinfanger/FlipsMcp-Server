@@ -34,6 +34,7 @@ A Java plugin that runs an MCP server (tools only) so an AI client can edit the 
 ## Bridge
 
 - `bridge/` is a stdio MCP server (TypeScript) that starts and stops the server and forwards tool calls to `POST /mcp`, see `bridge/README.md`. It lists the tools from `bridge/tools.json`, which `ToolCatalogTest` compares with `ToolCatalog` (the list `McpService` builds). After a tool changes, run that test with `-Dflips.updateTools=true` and commit the file.
+- `start_server` with `install: true` copies a local build or downloads the release jars (`download.ts`, cached in `~/.flipsmcp/cache`). The FlipsHttp version and hash are constants in `bridge/src/plugins.ts`: change them with the dependency version in `pom.xml` (a test checks the version). The release workflow gives the bundle the version of the tag and the hash of the plugin jar.
 - `shutdown_server` (in `WorldTools`) is the only tool that exists for the bridge: `stop_server` calls it and the bridge hides it from the list.
 
 ## Gotchas

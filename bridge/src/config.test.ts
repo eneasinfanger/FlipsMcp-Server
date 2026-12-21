@@ -50,15 +50,15 @@ test("startCommand prefers the FlipsDev launcher, then the server jar", () => {
   assert.equal(startCommand(serverDir({}), { FLIPSMCP_START_COMMAND: "run.bat" }), "run.bat");
 });
 
-test("installMissing copies only the jars that are missing and ignores original- jars", () => {
+test("installMissing copies only the jars that are missing and ignores original- jars", async () => {
   const dir = serverDir({ "plugins/FlipsHttp-1.0-SNAPSHOT.jar": "old" });
   const mcp = serverDir({ "target/FlipsMcp-1.0-SNAPSHOT.jar": "new", "target/original-FlipsMcp-1.0-SNAPSHOT.jar": "x" });
   const http = serverDir({ "target/FlipsHttp-1.0-SNAPSHOT.jar": "new" });
-  const installed = installMissing(dir, { FlipsMcp: mcp, FlipsHttp: http }, {});
+  const installed = await installMissing(dir, { FlipsMcp: mcp, FlipsHttp: http }, {}, {}, serverDir({}));
   assert.deepEqual(installed, ["FlipsMcp-1.0-SNAPSHOT.jar"]);
   assert.ok(existsSync(join(dir, "plugins", "FlipsMcp-1.0-SNAPSHOT.jar")));
 });
 
-test("installMissing fails with the expected folder if no jar is built", () => {
-  assert.throws(() => installMissing(serverDir({}), { FlipsMcp: serverDir({}), FlipsHttp: serverDir({}) }, {}), /No built FlipsMcp jar/);
+test("installMissing fails with the expected folder if there is no build and no download", async () => {
+  await assert.rejects(installMissing(serverDir({}), { FlipsMcp: serverDir({}), FlipsHttp: serverDir({}) }, {}, {}, serverDir({})), /No built FlipsMcp jar/);
 });

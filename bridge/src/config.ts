@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { cachedDownload, type RemoteJar } from "./download.js";
 
 export interface Connection {
   url: string;
@@ -77,12 +78,27 @@ export function builtJar(name: string, projectDir: string, env: NodeJS.ProcessEn
     .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
 
-/** Copies the built jars of the missing plugins into the plugins folder. Never overwrites or deletes anything. */
-export function installMissing(dir: string, projects: Record<string, string>, env: NodeJS.ProcessEnv): string[] {
+/**
+ * Copies the jars of the missing plugins into the plugins folder: the local build if there is one, else the release
+ * from the cache or from GitHub. Never overwrites or deletes anything.
+ */
+export async function installMissing(
+  dir: string,
+  projects: Record<string, string>,
+  env: NodeJS.ProcessEnv,
+  remote: Record<string, RemoteJar | undefined>,
+  cacheDir: string,
+): Promise<string[]> {
   const installed: string[] = [];
   for (const name of missingPlugins(dir)) {
-    const jar = builtJar(name, projects[name], env);
-    if (!jar) throw new Error(`No built ${name} jar found in ${join(projects[name], "target")}. Build it or set the path in the environment.`);
+    const fromEnv = env[name === "FlipsMcp" ? "FLIPSMCP_PLUGIN_JAR" : "FLIPSMCP_HTTP_JAR"];
+    if (fromEnv && !existsSync(fromEnv)) throw new Error(`The jar from the environment does not exist: ${fromEnv}`);
+    let jar = builtJar(name, projects[name], env);
+    if (!jar) {
+      const source = remote[name];
+      if (!source) throw new Error(`No built ${name} jar found in ${join(projects[name], "target")}. Build it or set the path in the environment.`);
+      jar = await cachedDownload(source, cacheDir);
+    }
     mkdirSync(join(dir, "plugins"), { recursive: true });
     copyFileSync(jar, join(dir, "plugins", basename(jar)));
     installed.push(basename(jar));

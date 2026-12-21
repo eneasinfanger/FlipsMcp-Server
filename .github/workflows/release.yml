@@ -36,9 +36,11 @@ jobs:
       - name: Build bridge
         working-directory: bridge
         run: |
+          PLUGIN_JAR=$(ls ../target/*.jar | grep -v '/original-' | head -n 1)
+          PLUGIN_SHA256=$(sha256sum "$PLUGIN_JAR" | cut -d' ' -f1)
           npm ci
           npm run build
-          npm run bundle -- "--define:BRIDGE_VERSION=\"${{ github.ref_name }}\""
+          npm run bundle -- "--define:BRIDGE_VERSION=\"${{ github.ref_name }}\"" "--define:PLUGIN_SHA256=\"$PLUGIN_SHA256\""
 
       - name: Create release
         env:

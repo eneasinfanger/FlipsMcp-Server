@@ -3,6 +3,7 @@ import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CACHE_DIR, remoteJars } from "./plugins.js";
 import { connection, installMissing, missingPlugins, startCommand, type Connection } from "./config.js";
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -94,7 +95,7 @@ export class ManagedServer {
   /** Starts the server and returns once the endpoint answers. */
   async start(timeoutSeconds: number, install: boolean): Promise<Record<string, unknown>> {
     if (await this.reachable()) return { alreadyRunning: true, dir: this.dir };
-    const installed = install ? installMissing(this.dir, PROJECTS, this.env) : [];
+    const installed = install ? await installMissing(this.dir, PROJECTS, this.env, remoteJars(), CACHE_DIR) : [];
     const missing = missingPlugins(this.dir);
     if (missing.length) {
       throw new Error(`Not installed in ${join(this.dir, "plugins")}: ${missing.join(", ")}. Pass install: true to copy the built jars. The server was not started.`);

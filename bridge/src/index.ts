@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { readFileSync } from "node:fs";
 import { ServerSession } from "./session.js";
+import { bridgeVersion } from "./version.js";
 
 interface ToolDef {
   name: string;
@@ -15,15 +16,12 @@ const pluginTools: ToolDef[] = JSON.parse(readFileSync(new URL("../tools.json", 
 /** Called by stop_server, so it is not listed on its own. */
 const SHUTDOWN = "shutdown_server";
 
-/** Set by the release build (esbuild --define), undefined when run from tsc output. */
-declare const BRIDGE_VERSION: string | undefined;
-
 const bridgeTools: ToolDef[] = [
   {
     name: "start_server",
     description:
       "Start the Minecraft server in a folder and wait until the MCP endpoint answers. The folder is the server directory (with plugins/); ask the user which one to use, there is no default. " +
-      "Checks that the FlipsMcp and FlipsHttp jars are in plugins/; with install: true it copies the built jars that are missing (it never overwrites or deletes). Starts the FlipsDev*.jar of plugins/ if present (it builds and deploys the plugins first), else java -jar server.jar nogui. " +
+      "Checks that the FlipsMcp and FlipsHttp jars are in plugins/; with install: true it copies the missing ones from a local build or downloads the matching release from GitHub (it never overwrites or deletes). Starts the FlipsDev*.jar of plugins/ if present (it builds and deploys the plugins first), else java -jar server.jar nogui. " +
       "Makes this server the active one. Does nothing more if it already answers. Servers started earlier keep running, use_server switches back. All other tools only work while the active server runs.",
     inputSchema: {
       type: "object",
@@ -94,7 +92,7 @@ async function callBridgeTool(name: string, args: Record<string, any>) {
   }
 }
 
-const server = new Server({ name: "flipsmcp-server", version: typeof BRIDGE_VERSION === "undefined" ? "dev" : BRIDGE_VERSION }, { capabilities: { tools: {} } });
+const server = new Server({ name: "flipsmcp-server", version: bridgeVersion }, { capabilities: { tools: {} } });
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [...bridgeTools, ...pluginTools.filter((t) => t.name !== SHUTDOWN)],
